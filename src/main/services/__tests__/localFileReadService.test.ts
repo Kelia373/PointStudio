@@ -208,27 +208,29 @@ test('文本直读：软链真身落在敏感目录时拒绝（junction 绕过�
   }
 })
 
-test('文本直读：超过 10MB 硬上限直接拒，不读进内存', async () => {
-  const service = new LocalFileReadService(
-    memoryFs({ '/w/huge.txt': { kind: 'file', content: 'x' } })
-  )
-  const fakeFs = (service as unknown as { fs: LocalFs }).fs
-  const originalStat = fakeFs.stat
-  fakeFs.stat = async (path) =>
-    path === '/w/huge.txt'
-      ? { kind: 'file' as const, sizeBytes: 11 * 1024 * 1024 }
-      : originalStat(path)
-  let readCalled = false
-  const originalRead = fakeFs.readFile
-  fakeFs.readFile = async (path) => {
-    readCalled = true
-    return originalRead(path)
-  }
+test('文本直读：大文件只读前 maxBytes+1 字节，不整文件进内存', async () => {
+  const heads: number[] = []
+  let fullRead = false
+  const service = new LocalFileReadService({
+    stat: async () => ({ kind: 'file' as const, sizeBytes: 900 * 1024 * 1024 }),
+    readFile: async () => {
+      fullRead = true
+      return Buffer.from('x')
+    },
+    readHead: async (_path, limitBytes) => {
+      heads.push(limitBytes)
+      return Buffer.from('a'.repeat(limitBytes))
+    },
+    readdir: async () => [],
+    realpath: async (path) => path
+  })
 
   const result = await service.readTextFile('/w/huge.txt')
-  assert.equal(result.ok, false)
-  if (!result.ok) {
-    assert.deepEqual(result.errors, ['E_FILE_TOO_LARGE'])
-  }
-  assert.equal(readCalled, false, '超上限时不应调用 readFile')
+  assert.equal(result.ok, true)
+  if (!result.ok) return
+  assert.equal(result.value.truncated, true)
+  assert.equal(result.value.sizeBytes, 900 * 1024 * 1024)
+  assert.deepEqual(heads, [100_001])
+  assert.equal(fullRead, false, '不应该整文件读入')
+  assert.equal(result.value.content.length, 100_000)
 })
