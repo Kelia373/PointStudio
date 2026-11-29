@@ -6200,3 +6200,15 @@ select:focus {
   color: var(--fg-3);
   font-size: var(--fs-xs);
 }
+
+/* Project 下每条会话：左侧小头像标明归属 Agent */
+.side__project-chat {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.side__project-chat > .side__session {
+  flex: 1;
+  min-width: 0;
+}

@@ -32,6 +32,7 @@ import {
   stepsRequiringApproval
 } from '../lib/planConfirm'
 import { reduceAgentEvent } from '../lib/planRunState'
+import { resolveRunWorkspaceId } from '../lib/planWorkspace'
 import type { ComponentType } from 'react'
 
 import { registerBuiltinPages } from '../runtime/builtinPages'
@@ -395,16 +396,17 @@ export default function ChatPanel() {
     void reloadWorkspaceMounts()
   }, [reloadWorkspaceMounts])
 
-  /** 挂载本地文件夹（Project）。 */
-  async function addProject(): Promise<void> {
+  /** 挂载本地文件夹（Project）；返回新挂载，供新建选框自动选中。 */
+  async function addProject(): Promise<WorkspaceMountDto | null> {
     const result = await window.pointstudio.workspaceMounts.pickAndMount()
     if (!result.ok) {
       if (result.code !== 'E_CANCELLED') {
         setError(describeError(result.code))
       }
-      return
+      return null
     }
     await reloadWorkspaceMounts()
+    return result.value
   }
 
   async function renameProject(id: string, name: string): Promise<void> {
@@ -451,7 +453,8 @@ export default function ChatPanel() {
     await reloadConversations()
     const goal = planRun?.plan?.goal
     if (goal) {
-      await runPlan(goal, [])
+      // 显式传刚绑上的 workspaceId：闭包里的 activeConversation 还没更新。
+      await runPlan(goal, [], workspaceId)
     }
   }
 
@@ -900,11 +903,21 @@ export default function ChatPanel() {
     await reloadConversations()
   }
 
-  async function runPlan(goalOverride?: string, confirmedStepIds?: string[]): Promise<void> {
+  async function runPlan(
+    goalOverride?: string,
+    confirmedStepIds?: string[],
+    workspaceIdOverride?: string | null
+  ): Promise<void> {
     const goal = (goalOverride ?? draft).trim()
     if (goal === '' || planRun?.status === 'running') {
       return
     }
+    // 续跑时刚 setWorkspace 完，React 还没重渲染，闭包里的 activeConversation 仍是旧的；
+    // 用显式 override 才能让这一轮真的带上刚绑的工作区，否则会原地死循环。
+    const workspaceId = resolveRunWorkspaceId(
+      workspaceIdOverride,
+      activeConversation?.workspaceId ?? null
+    )
     const id = crypto.randomUUID()
     setPlanRun({ id, plan: null, status: 'running', sessionId: activeId })
     setDraft('')
@@ -917,7 +930,7 @@ export default function ChatPanel() {
       confirmedStepIds,
       permissionMode: boundAssistant?.permissionMode ?? 'smart',
       // 会话绑定了本地目录时，Agent 的 read_text_file 收在该目录内。
-      ...(activeConversation?.workspaceId ? { workspaceId: activeConversation.workspaceId } : {})
+      ...(workspaceId ? { workspaceId } : {})
     })
     if (!result.ok) {
       setPlanRun({ id, plan: null, status: 'failed', sessionId: activeId })
@@ -1730,7 +1743,7 @@ export default function ChatPanel() {
             assistantsLoaded={assistantsLoaded}
             workspaceMounts={workspaceMounts}
             onCreateSession={(defaults) => void createSessionWith(defaults)}
-            onAddProject={() => void addProject()}
+            onAddProject={() => addProject()}
             onRenameProject={(id, name) => void renameProject(id, name)}
             onUnmountProject={(id) => void unmountProject(id)}
             onInspectProject={() => setDrawer('workspace')}

@@ -25,7 +25,8 @@ export default function SessionCreatePopover({
   defaults: SessionCreateDefaults
   onClose: () => void
   onConfirm: (choice: { assistantId: string; workspaceId: string | null }) => void
-  onAddProject?: () => void
+  /** 现场挂载：成功后自动选中新项目，省得用户再下拉一遍。 */
+  onAddProject?: () => Promise<WorkspaceMountDto | null>
 }) {
   const enabled = assistants.filter((assistant) => assistant.enabled !== false)
   const [assistantId, setAssistantId] = useState(
@@ -73,7 +74,18 @@ export default function SessionCreatePopover({
         </label>
 
         {onAddProject ? (
-          <button className="session-create__add" type="button" onClick={onAddProject}>
+          <button
+            className="session-create__add"
+            type="button"
+            onClick={() => {
+              void (async () => {
+                const added = await onAddProject()
+                if (added) {
+                  setWorkspaceId(added.id)
+                }
+              })()
+            }}
+          >
             <Icon name="folder" size={12} /> 挂载本地文件夹
           </button>
         ) : null}
