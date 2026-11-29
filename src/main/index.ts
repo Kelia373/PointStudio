@@ -29,6 +29,7 @@ import { registerAgentIpc } from './ipc/agent.ts'
 import { registerBackupIpc } from './ipc/backup.ts'
 import { registerAttachmentsIpc } from './ipc/attachments.ts'
 import { AttachmentService } from './services/attachmentService.ts'
+import { collectReferencedImageIds } from './services/attachmentRetention.ts'
 import { WorkspaceMountService } from './services/workspaceMountService.ts'
 import { LocalFileReadService } from './services/localFileReadService.ts'
 import { registerWorkspaceMountIpc } from './ipc/workspaceMount.ts'
@@ -407,22 +408,13 @@ void app.whenReady().then(async () => {
   )
 
   /** 全库剩余的图片引用集：分叉共享的历史图片必须算在内。 */
-  const collectReferencedImages = async (): Promise<Set<string>> => {
-    const ids = new Set<string>()
-    for (const conversation of await services.conversations.list()) {
-      for (const message of await services.conversations.listMessages(conversation.id)) {
-        for (const image of message.images ?? []) {
-          ids.add(image.id)
-        }
-      }
-    }
-    return ids
-  }
+  const collectReferencedImages = (keepImageIds?: Iterable<string>): Promise<Set<string>> =>
+    collectReferencedImageIds(services.conversations, keepImageIds)
 
   registerConversationIpc({
     conversations: services.conversations,
-    onMessagesChanged: async () => {
-      await attachments.pruneUnreferenced(await collectReferencedImages())
+    onMessagesChanged: async (keepImageIds) => {
+      await attachments.pruneUnreferenced(await collectReferencedImages(keepImageIds))
     }
   })
   registerWorkspaceIpc({

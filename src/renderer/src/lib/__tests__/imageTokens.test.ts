@@ -5,7 +5,9 @@ import assert from 'node:assert/strict'
 import {
   deleteTokenAtCaret,
   insertImageTokenAtCaret,
+  mergeDraftWithSnapshot,
   parseTextWithImageTokens,
+  pendingImagesFromDtos,
   removeImageSlot,
   renumber,
   shouldShowMessageText,
@@ -131,4 +133,117 @@ test('光标不贴着标记时不动（正常退格交给浏览器）', () => {
 test('renumber 不再压掉用户正文里的连续空格', () => {
   const next = renumber('hello  world [Image #1]', images(1))
   assert.equal(next.text, 'hello  world [Image #1]')
+})
+
+// —— 失败回填合并：快照旧图与流式期间新贴的图各自从 1 编号，撞号不能吞图 ——
+
+const OLD_1 = '11111111-1111-4111-8111-111111111111'
+const OLD_2 = '22222222-2222-4222-8222-222222222222'
+const NEW_1 = '99999999-9999-4999-8999-999999999999'
+const NEW_2 = '88888888-8888-4888-8888-888888888888'
+
+function imageWith(id: string, index: number): PendingImage {
+  return {
+    index,
+    dto: { id, mimeType: 'image/png', name: `${id}.png`, sizeBytes: 10 },
+    previewUrl: ''
+  }
+}
+
+test('回填合并：新图与快照图撞号时，新图必须保留且编号唯一', () => {
+  const merged = mergeDraftWithSnapshot(
+    '[Image #1] old [Image #2]',
+    [imageWith(OLD_1, 1), imageWith(OLD_2, 2)],
+    '[Image #1] new',
+    [imageWith(NEW_1, 1)]
+  )
+
+  assert.deepEqual(
+    merged.images.map((image) => image.dto.id),
+    [OLD_1, OLD_2, NEW_1]
+  )
+  const slots = slotsInText(merged.text)
+  assert.equal(new Set(slots).size, slots.length, '正文里不允许出现重复槽位号')
+  assert.match(merged.text, /\[Image #3\] new/)
+})
+
+test('回填合并：两批各 2 张且编号完全重叠 → 4 张、编号 1..4', () => {
+  const merged = mergeDraftWithSnapshot(
+    '[Image #1] a [Image #2] b',
+    [imageWith(OLD_1, 1), imageWith(OLD_2, 2)],
+    '[Image #1] c [Image #2] d',
+    [imageWith(NEW_1, 1), imageWith(NEW_2, 2)]
+  )
+
+  assert.equal(merged.images.length, 4)
+  assert.deepEqual(
+    merged.images.map((image) => image.index),
+    [1, 2, 3, 4]
+  )
+  assert.deepEqual(
+    merged.images.map((image) => image.dto.id),
+    [OLD_1, OLD_2, NEW_1, NEW_2]
+  )
+})
+
+test('回填合并：快照没有内容时，新贴的图原样保留', () => {
+  const merged = mergeDraftWithSnapshot('', [], '[Image #1] only-new', [imageWith(NEW_1, 1)])
+
+  assert.equal(merged.images.length, 1)
+  assert.equal(merged.images[0]?.dto.id, NEW_1)
+  assert.equal(merged.text, '[Image #1] only-new')
+})
+
+test('回填合并：用户没有新输入时，快照原样放回', () => {
+  const merged = mergeDraftWithSnapshot('[Image #1] only-old', [imageWith(OLD_1, 1)], '', [])
+
+  assert.equal(merged.images.length, 1)
+  assert.equal(merged.images[0]?.dto.id, OLD_1)
+  assert.equal(merged.text, '[Image #1] only-old')
+})
+
+test('历史重发：DTO 列表按顺序编号成 1..n，不依赖原消息的槽位号', () => {
+  const pending = pendingImagesFromDtos([
+    { id: OLD_1, mimeType: 'image/png', name: 'a.png', sizeBytes: 1 },
+    { id: NEW_1, mimeType: 'image/png', name: 'b.png', sizeBytes: 2 }
+  ])
+
+  assert.deepEqual(
+    pending.map((image) => image.index),
+    [1, 2]
+  )
+  assert.deepEqual(
+    pending.map((image) => image.dto.id),
+    [OLD_1, NEW_1]
+  )
+  assert.deepEqual(
+    pending.map((image) => image.previewUrl),
+    ['', '']
+  )
+})
+
+test('纯图快照回填：先补齐占位符，用户随后打字也不会丢图', () => {
+  // 只发图不打字 → 失败 → 回填时正文是空的，图片只在托盘里
+  const merged = mergeDraftWithSnapshot('', [imageWith(OLD_1, 1)], 'typing...', [])
+
+  assert.equal(merged.images.length, 1)
+  assert.equal(merged.images[0]?.dto.id, OLD_1)
+  assert.equal(slotsInText(merged.text).length, 1, '回填后的正文必须带上占位符')
+
+  // Composer 每次输入都会跑 syncImagesWithText：正文没有对应槽位就会被当成「删了标签」清掉
+  const synced = syncImagesWithText(`${merged.text}!`, merged.images)
+  assert.equal(synced.images.length, 1, '继续输入不能把图清掉')
+  assert.equal(synced.images[0]?.dto.id, OLD_1)
+})
+
+test('纯图快照 + 带图新草稿：两批都补占位符，编号不撞', () => {
+  const merged = mergeDraftWithSnapshot('', [imageWith(OLD_1, 1)], 'hello', [imageWith(NEW_1, 1)])
+
+  assert.deepEqual(
+    merged.images.map((image) => image.dto.id),
+    [OLD_1, NEW_1]
+  )
+  assert.equal(new Set(slotsInText(merged.text)).size, 2)
+  const synced = syncImagesWithText(`${merged.text}!`, merged.images)
+  assert.equal(synced.images.length, 2)
 })

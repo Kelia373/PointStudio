@@ -17,20 +17,29 @@ import {
   type MessageImageDto
 } from '../../shared/types/ipc.ts'
 
-function isSaveRequest(value: unknown): boolean {
+/** base64 后的长度上限：10MB 二进制约 13.4MB base64，留一点余量。 */
+const MAX_DATA_URL_LENGTH = 14 * 1024 * 1024
+
+/**
+ * 校验保存请求，返回拒绝原因；`null` 表示可以继续。
+ * 超长单独给 E_IMAGE_TOO_LARGE——用户看到的该是「图片太大」，不是「参数不对」。
+ */
+function saveRequestProblem(value: unknown): 'E_BAD_INPUT' | 'E_IMAGE_TOO_LARGE' | null {
   if (typeof value !== 'object' || value === null) {
-    return false
+    return 'E_BAD_INPUT'
   }
   const record = value as Record<string, unknown>
   if (typeof record['dataUrl'] !== 'string') {
-    return false
+    return 'E_BAD_INPUT'
   }
-  // 先卡长度再解码：10MB 二进制约 13.4MB base64，留一点余量；
-  // 否则超大字符串会先被 Buffer 全量分配再拒。
-  if (record['dataUrl'].length > 14 * 1024 * 1024) {
-    return false
+  // 先卡长度再解码：否则超大字符串会先被 Buffer 全量分配再拒。
+  if (record['dataUrl'].length > MAX_DATA_URL_LENGTH) {
+    return 'E_IMAGE_TOO_LARGE'
   }
-  return record['name'] === undefined || typeof record['name'] === 'string'
+  if (record['name'] !== undefined && typeof record['name'] !== 'string') {
+    return 'E_BAD_INPUT'
+  }
+  return null
 }
 
 function isImageMime(value: string): boolean {
@@ -90,8 +99,9 @@ export function registerAttachmentsIpc(options: AttachmentsIpcOptions): void {
   ipcMain.handle(
     ATTACHMENT_CHANNELS.save,
     async (_event, request: unknown): Promise<IpcResult<MessageImageDto>> => {
-      if (!isSaveRequest(request)) {
-        return { ok: false, code: 'E_BAD_INPUT' }
+      const problem = saveRequestProblem(request)
+      if (problem !== null) {
+        return { ok: false, code: problem }
       }
       const result = await options.attachments.save(
         request as { dataUrl: string; name?: string }
