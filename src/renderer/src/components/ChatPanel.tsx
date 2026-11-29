@@ -64,7 +64,12 @@ import {
   resolveConversationComposerPolicy,
   resolvePickerModelCapabilities
 } from '../lib/modelPicker'
-import { renumber, type PendingImage } from '../lib/imageTokens'
+import {
+  mergeDraftWithSnapshot,
+  pendingImagesFromDtos,
+  withImageTokens,
+  type PendingImage
+} from '../lib/imageTokens'
 import type { AttachedFileRefDto, LocalFileReadDto } from '../../../shared/types/ipc.ts'
 import type { MessageImageDto } from '../../../shared/types/ipc.ts'
 import { AGENT_GROUPS_KEY, parseAgentGroups } from '../lib/agentGroups'
@@ -552,6 +557,24 @@ export default function ChatPanel() {
   }, [drawer, chunkPreview])
 
   /**
+   * 当前选中的模型是否明确不吃图。
+   *
+   * 发送与「编辑重发」共用同一条判断：编辑重发必须在截断之前就问，否则原消息已经删了，
+   * submit 再拦下来，用户只剩一条「当前模型不支持识图」，图也变成孤儿。
+   */
+  function visionBlocked(images: readonly MessageImageDto[]): boolean {
+    if (images.length === 0) {
+      return false
+    }
+    const caps = resolvePickerModelCapabilities(
+      readModelServices(),
+      activeProviderId ?? provider?.providerId ?? '',
+      activeModelLabel
+    )
+    return caps.supportsVision === false
+  }
+
+  /**
    * 发送一轮。
    *
    * routeOverride：升档重试时直接给定下一棒决策；
@@ -572,11 +595,7 @@ export default function ChatPanel() {
         ? { text: textOverride ?? draft, images: pendingImages, files: pendingFiles }
         : {
             text: textOverride,
-            images: (imagesOverride ?? []).map((dto, index) => ({
-              index: index + 1,
-              dto,
-              previewUrl: ''
-            })),
+            images: pendingImagesFromDtos(imagesOverride ?? []),
             files: [] as LocalFileReadDto[]
           }
     const outgoingImages = snapshot.images.map((image) => image.dto)
@@ -596,16 +615,9 @@ export default function ChatPanel() {
     }
 
     // 前置视觉拦截：明确不吃图的模型，不落库、不乐观渲染、不清输入框。
-    if (outgoingImages.length > 0) {
-      const caps = resolvePickerModelCapabilities(
-        readModelServices(),
-        activeProviderId ?? provider?.providerId ?? '',
-        activeModelLabel
-      )
-      if (caps.supportsVision === false) {
-        setError(describeError('E_VISION_UNSUPPORTED'))
-        return
-      }
+    if (visionBlocked(outgoingImages)) {
+      setError(describeError('E_VISION_UNSUPPORTED'))
+      return
     }
 
     const route =
@@ -711,34 +723,51 @@ export default function ChatPanel() {
     const hasNewContent =
       latestDraft.trim() !== '' || latestImages.length > 0 || latestFiles.length > 0
     if (!hasNewContent) {
-      setDraft(text)
-      setPendingImages(images)
+      // 纯图消息（发送时没打字）的快照没有占位符，直接放回会在下一次输入时被清掉。
+      const seeded = withImageTokens(text, images)
+      setDraft(seeded.text)
+      setPendingImages(seeded.images)
       setPendingFiles(files)
       return
     }
-    const mergedImages = [...images, ...latestImages]
+    // 两批图各自从 1 编号，先错开槽位再重排，否则后一批会被当成重复吃掉。
+    const merged = mergeDraftWithSnapshot(text, images, latestDraft, latestImages)
     const seen = new Set(files.map((file) => file.path))
     const mergedFiles = [...files, ...latestFiles.filter((file) => !seen.has(file.path))]
-    const mergedText = text === '' ? latestDraft : latestDraft === '' ? text : `${text}\n${latestDraft}`
-    const merged = renumber(mergedText, mergedImages)
     setDraft(merged.text)
     setPendingImages(merged.images)
     setPendingFiles(mergedFiles)
     setWarn('上一条未发出，内容已放回输入框顶部')
   }
 
-  async function editAndResend(messageId: string, text: string): Promise<void> {
+  async function editAndResend(
+    messageId: string,
+    text: string,
+    images: MessageImageDto[]
+  ): Promise<void> {
     // 生成中不裁剪历史：否则删完消息却因 busy 不重发，会留下没有问题的助手回复。
     if (!activeId || busy) {
       return
     }
-    const cut = await window.pointstudio.conversations.truncateFrom(activeId, messageId)
+    // 先问视觉拦截再截断：模型不吃图时原消息必须原样留着，不能删了才失败。
+    if (visionBlocked(images)) {
+      setError(describeError('E_VISION_UNSUPPORTED'))
+      return
+    }
+    // 重发要带上原图：截断会触发孤儿附件回收，这里把这一轮要用的图报给主进程保留，
+    // 否则文件在重发前就被删掉，回读只会拿到 E_IMAGE_UNREADABLE。
+    const keepImageIds = images.map((image) => image.id)
+    const cut = await window.pointstudio.conversations.truncateFrom(
+      activeId,
+      messageId,
+      keepImageIds
+    )
     if (!cut.ok) {
       setError(describeError(cut.code))
       return
     }
     await loadMessages(activeId)
-    await submit(text)
+    await submit(text, null, images)
   }
 
   async function branchFrom(messageId: string): Promise<void> {
@@ -1788,7 +1817,8 @@ export default function ChatPanel() {
                       ? {
                           onResend: () =>
                             void submit(message.content, null, message.images ?? []),
-                          onEdit: (next: string) => void editAndResend(message.id, next)
+                          onEdit: (next: string) =>
+                            void editAndResend(message.id, next, message.images ?? [])
                         }
                       : {}),
                     onBranch: () => void branchFrom(message.id),

@@ -121,6 +121,70 @@ export function renumber(
   return { text: nextText, images: nextImages }
 }
 
+/** 把正文里所有 `[Image #N]` 整体加 offset。合并两批图时用它避开槽位撞号。 */
+export function shiftImageSlots(text: string, offset: number): string {
+  if (offset === 0) {
+    return text
+  }
+  return text.replace(TOKEN, (_match, raw: string) => imageToken(Number(raw) + offset))
+}
+
+/** 历史消息里的附图 → 待发图。编号按数组顺序排成 1..n，不沿用原消息的槽位号。 */
+export function pendingImagesFromDtos(dtos: readonly MessageImageDto[]): PendingImage[] {
+  return dtos.map((dto, position) => ({ index: position + 1, dto, previewUrl: '' }))
+}
+
+/**
+ * 给「在托盘里但正文没有占位符」的图片补上 `[Image #N]`。
+ *
+ * 图片在协议里的存在感由正文占位符承载：Composer 每次输入都会跑
+ * `syncImagesWithText`，正文里没有对应的 N 就被当成「用户删了标签」而清掉。
+ * 所以凡是「先把图放进托盘、正文却是空的」的路径（失败回填、纯图消息放回），
+ * 都必须先补齐占位符，否则用户随后打一个字图就静默消失。
+ */
+export function withImageTokens(
+  text: string,
+  images: readonly PendingImage[]
+): { text: string; images: PendingImage[] } {
+  const present = new Set(slotsInText(text))
+  const missing = images
+    .filter((image) => !present.has(image.index))
+    .map((image) => imageToken(image.index))
+  if (missing.length === 0) {
+    return { text, images: [...images] }
+  }
+  const block = missing.join(' ')
+  return { text: text.trim() === '' ? block : `${text}\n${block}`, images: [...images] }
+}
+
+/**
+ * 失败回填：把「快照里的旧图」和「流式期间新贴的图」合成一份草稿。
+ *
+ * 两批图各自从 1 编号，直接拼会被 renumber 按槽位号去重——同号时永远命中前一批，
+ * 后一批被丢掉。所以先把后一批整体偏移到前一批之后，再交给 renumber 压成连续编号。
+ * 快照在前、新输入在后，保证旧胶囊仍指旧图、用户的输入不被改序。
+ */
+export function mergeDraftWithSnapshot(
+  snapshotText: string,
+  snapshotImages: readonly PendingImage[],
+  draftText: string,
+  draftImages: readonly PendingImage[]
+): { text: string; images: PendingImage[] } {
+  // 纯图快照（发送时没打字）本来没有占位符，先补齐再合并，否则下一次输入就会丢图。
+  const snapshot = withImageTokens(snapshotText, snapshotImages)
+  const draft = withImageTokens(draftText, draftImages)
+  const offset = snapshot.images.reduce((max, image) => Math.max(max, image.index), 0)
+  const shiftedDraftText = shiftImageSlots(draft.text, offset)
+  const shiftedDraftImages = draft.images.map((image) => ({ ...image, index: image.index + offset }))
+  const mergedText =
+    snapshot.text === ''
+      ? shiftedDraftText
+      : shiftedDraftText === ''
+        ? snapshot.text
+        : `${snapshot.text}\n${shiftedDraftText}`
+  return renumber(mergedText, [...snapshot.images, ...shiftedDraftImages])
+}
+
 /**
  * 删掉一张图：同时剥掉文本里的占位符，再整体重排。
  * 上下 1:1 联动靠的就是这一步，不存在「标签还在、图没了」的中间态。

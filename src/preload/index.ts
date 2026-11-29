@@ -145,11 +145,15 @@ const conversations: ConversationBridge = {
     >,
   truncateFrom: (
     conversationId: string,
-    fromMessageId: string
+    fromMessageId: string,
+    keepImageIds?: readonly string[]
   ): Promise<IpcResult<{ removed: number }>> =>
-    ipcRenderer.invoke(CONVERSATION_CHANNELS.truncateFrom, conversationId, fromMessageId) as Promise<
-      IpcResult<{ removed: number }>
-    >,
+    ipcRenderer.invoke(
+      CONVERSATION_CHANNELS.truncateFrom,
+      conversationId,
+      fromMessageId,
+      keepImageIds
+    ) as Promise<IpcResult<{ removed: number }>>,
   branch: (request: BranchConversationRequest): Promise<IpcResult<ConversationDto>> =>
     ipcRenderer.invoke(CONVERSATION_CHANNELS.branch, request) as Promise<
       IpcResult<ConversationDto>

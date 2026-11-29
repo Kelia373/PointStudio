@@ -174,11 +174,24 @@ export async function* streamAssistantReply(
   // 视觉拦截在落库之前：模型明确不吃图就直接拒，用户输入框里的草稿和图片都还在。
   // 注意：内置助手的 providerId / modelId 都是 null，这里必须回落到引擎默认值，
   // 否则「没显式配模型」的默认路径会直接跳过拦截。
+  //
+  // 判断用的 (providerId, model) 必须和 chatEngine 最终发请求的那一对完全一致：
+  // 只钉服务商、不钉模型时，引擎会用该服务商账户自己的默认模型（chatEngine 解析
+  // active 之后才定），这里若拿引擎的全局默认模型去配，就会配错一家。
   if (images.length > 0) {
-    const providerId = bound.providerId ?? deps.engine.provider.id
-    const model = bound.model ?? deps.engine.model
-    if (providerId && model) {
-      const caps = capabilitiesForSend(providerId, model)
+    let providerId = deps.engine.provider.id
+    let model = deps.engine.model
+    if (bound.providerId) {
+      const resolved = await deps.engine.resolveAccount?.(bound.providerId)
+      if (resolved) {
+        providerId = resolved.providerId
+        model = resolved.model
+      }
+    }
+    // 与 chatEngine 同一条优先级：显式给了模型就用它，否则用已解析账户的默认模型。
+    const effectiveModel = bound.model?.trim() ? bound.model : model
+    if (providerId && effectiveModel) {
+      const caps = capabilitiesForSend(providerId, effectiveModel)
       if (caps.supportsVision === false) {
         throw new Error('E_VISION_UNSUPPORTED')
       }
