@@ -23,6 +23,8 @@ export interface LocalFs {
 }
 
 export const DEFAULT_MAX_READ_BYTES = 100_000
+/** 硬上限：超过就不读进内存（1GB 文本文件不能先整个读进来再截断）。 */
+export const MAX_READABLE_BYTES = 10 * 1024 * 1024
 
 function joinPath(base: string, relative: string): string {
   if (relative === '') {
@@ -51,9 +53,18 @@ function safeRelativeDir(relativeDir: unknown): string | null {
 }
 
 function isUnder(root: string, candidate: string): boolean {
+  // 分隔符要在去尾部之前判定，否则盘符根 `C:\` 会被剥成 `C:`，
+  // 拼出来的前缀变成 `c:/`，永远匹配不上 `c:\users`。
+  const separator = root.includes('\\') ? '\\' : '/'
   const normalizedRoot = root.replace(/[\\/]+$/, '').toLowerCase()
   const normalizedCandidate = candidate.toLowerCase()
-  return normalizedCandidate === normalizedRoot || normalizedCandidate.startsWith(`${normalizedRoot}${normalizedRoot.includes('\\') ? '\\' : '/'}`)
+  if (normalizedCandidate === normalizedRoot) {
+    return true
+  }
+  const prefix = normalizedRoot.endsWith(separator)
+    ? normalizedRoot
+    : `${normalizedRoot}${separator}`
+  return normalizedCandidate.startsWith(prefix)
 }
 
 export class LocalFileReadService {
@@ -147,11 +158,26 @@ export class LocalFileReadService {
     if (stat.kind !== 'file') {
       return { ok: false, errors: ['E_NOT_A_FILE'] }
     }
+    if (stat.sizeBytes > MAX_READABLE_BYTES) {
+      // 先在 stat 层拦住，别把大文件整个读进内存。
+      return { ok: false, errors: ['E_FILE_TOO_LARGE'] }
+    }
+
+    // 软链 / junction 复检：真身若落在敏感目录（如 docs -> .ssh），照样拒。
+    let real: string
+    try {
+      real = await this.fs.realpath(path)
+    } catch {
+      return { ok: false, errors: ['E_PATH_NOT_FOUND'] }
+    }
+    if (isBlockedSensitivePath(real)) {
+      return { ok: false, errors: ['E_PATH_BLOCKED'] }
+    }
 
     const maxBytes = Math.max(1, options.maxBytes ?? this.defaultMaxBytes)
     let bytes: Buffer
     try {
-      bytes = await this.fs.readFile(path)
+      bytes = await this.fs.readFile(real)
     } catch {
       return { ok: false, errors: ['E_FILE_UNREADABLE'] }
     }

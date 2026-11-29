@@ -168,3 +168,67 @@ test('文本直读：路径不存在 / 目录 / 相对路径分别报错', async
     assert.deepEqual(relative.errors, ['E_BAD_PATH'])
   }
 })
+
+test('目录树：盘符根挂载也能正常展开（C:\\ 与 C:\\ + Users）', async () => {
+  const service = new LocalFileReadService(
+    memoryFs({
+      'C:\\': {
+        kind: 'dir',
+        children: [{ name: 'Users', kind: 'dir' }]
+      },
+      'C:\\Users': {
+        kind: 'dir',
+        children: [{ name: 'me', kind: 'dir' }]
+      }
+    })
+  )
+  const root = await service.listTree('C:\\')
+  assert.equal(root.ok, true)
+  if (root.ok) {
+    assert.deepEqual(root.value.map((entry) => entry.name), ['Users'])
+  }
+
+  const sub = await service.listTree('C:\\', 'Users')
+  assert.equal(sub.ok, true)
+  if (sub.ok) {
+    assert.deepEqual(sub.value.map((entry) => entry.name), ['me'])
+  }
+})
+
+test('文本直读：软链真身落在敏感目录时拒绝（junction 绕过）', async () => {
+  const service = new LocalFileReadService(
+    memoryFs({
+      '/ws/docs/config': { kind: 'file', content: 'registry=...', real: '/ws/.ssh/config' }
+    })
+  )
+  const result = await service.readTextFile('/ws/docs/config')
+  assert.equal(result.ok, false)
+  if (!result.ok) {
+    assert.deepEqual(result.errors, ['E_PATH_BLOCKED'])
+  }
+})
+
+test('文本直读：超过 10MB 硬上限直接拒，不读进内存', async () => {
+  const service = new LocalFileReadService(
+    memoryFs({ '/w/huge.txt': { kind: 'file', content: 'x' } })
+  )
+  const fakeFs = (service as unknown as { fs: LocalFs }).fs
+  const originalStat = fakeFs.stat
+  fakeFs.stat = async (path) =>
+    path === '/w/huge.txt'
+      ? { kind: 'file' as const, sizeBytes: 11 * 1024 * 1024 }
+      : originalStat(path)
+  let readCalled = false
+  const originalRead = fakeFs.readFile
+  fakeFs.readFile = async (path) => {
+    readCalled = true
+    return originalRead(path)
+  }
+
+  const result = await service.readTextFile('/w/huge.txt')
+  assert.equal(result.ok, false)
+  if (!result.ok) {
+    assert.deepEqual(result.errors, ['E_FILE_TOO_LARGE'])
+  }
+  assert.equal(readCalled, false, '超上限时不应调用 readFile')
+})

@@ -86,3 +86,27 @@ test('默认忽略项包含版本库、依赖与构建产物', () => {
     assert.ok((DEFAULT_IGNORE_GLOBS as readonly string[]).includes(item), item)
   }
 })
+
+test('路径规范化：Windows ADS 与设备命名空间直接拒', () => {
+  for (const bad of ['C:\\ws\\.env::$DATA', 'D:\\a::$INDEX_ALLOCATION', '\\\\.\\PhysicalDrive0']) {
+    assert.deepEqual(normalizeMountPath(bad), { ok: false, code: 'E_BAD_PATH' }, bad)
+  }
+})
+
+test('敏感路径：ADS 后缀与尾点/尾空格绕不过黑名单', () => {
+  for (const path of [
+    'C:\\ws\\.env::$DATA',
+    'C:\\ws\\.env.',
+    'C:\\ws\\.env   ',
+    'C:\\ws\\.ssh\\config',
+    'C:\\ws\\docs\\.git.',
+    'C:\\ws\\.docker\\config.json',
+    '/home/me/.npmrc',
+    '/home/me/.netrc',
+    '/home/me/credentials.json',
+    '/home/me/id_ed25519_sk',
+    '/home/me/.ssh2/config'
+  ]) {
+    assert.equal(isBlockedSensitivePath(path), true, path)
+  }
+})

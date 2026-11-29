@@ -46,6 +46,11 @@ export function normalizeMountPath(raw: unknown): PathCheck {
   if (value === '' || value.includes('\u0000')) {
     return { ok: false, code: 'E_BAD_PATH' }
   }
+  // Windows 备用数据流（`.env::$DATA`）与设备命名空间（`\\.\PhysicalDrive0`）
+  // 都能绕过后面按段匹配的黑名单，这里直接拒。
+  if (value.includes('::$') || /^\\\\\.\\/.test(value)) {
+    return { ok: false, code: 'E_BAD_PATH' }
+  }
   const isWindows = /^[A-Za-z]:[\\/]/.test(value)
   const isUnc = /^\\\\[^\\/]+[\\/]/.test(value)
   const isPosix = value.startsWith('/')
@@ -87,15 +92,31 @@ export function validateWorkspaceName(raw: unknown): NameCheck {
  * `.env.example` / `.env.sample` 这类模板文件放行——它们本来就需要被读到。
  */
 export function isBlockedSensitivePath(absPath: string): boolean {
+  // Win32 备用数据流：`.env::$DATA` 会把 basename 变成 `.env::$data`。
+  if (absPath.includes('::$')) {
+    return true
+  }
   const segments = absPath
     .toLowerCase()
     .split(/[\\/]+/)
     .filter((segment) => segment !== '')
-  if (segments.some((segment) => ['.ssh', '.gnupg', '.aws', '.git'].includes(segment))) {
+    // Win32 会忽略每段的尾点与尾空格（`.env.` == `.env`），匹配前先归一。
+    .map((segment) => segment.replace(/[. ]+$/, ''))
+  if (segments.some((segment) => ['.ssh', '.gnupg', '.aws', '.git', '.docker', '.ssh2'].includes(segment))) {
     return true
   }
   const base = segments[segments.length - 1] ?? ''
-  if (['id_rsa', 'id_ed25519', 'credentials'].includes(base)) {
+  if (
+    [
+      'id_rsa',
+      'id_ed25519',
+      'id_ed25519_sk',
+      'credentials',
+      'credentials.json',
+      '.npmrc',
+      '.netrc'
+    ].includes(base)
+  ) {
     return true
   }
   return /^\.env(\.(local|production|development|test|staging))?$/.test(base)
