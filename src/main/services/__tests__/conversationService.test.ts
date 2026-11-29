@@ -10,6 +10,7 @@ import { JsonFileStore } from '../../data/fileStore.ts'
 import { ConversationService } from '../conversationService.ts'
 import type { Conversation, Message } from '../../ai/domain/conversation.ts'
 import { DEFAULT_CONVERSATION_TITLE } from '../../ai/domain/conversation.ts'
+import { DEFAULT_ASSISTANT_ID } from '../../ai/domain/assistant.ts'
 
 interface Harness {
   service: ConversationService
@@ -224,7 +225,8 @@ test('绑定与解绑助手', async () => {
 
     const unbound = await service.setAssistant(id, null)
     assert.equal(unbound.ok, true)
-    assert.equal((await service.get(id))?.assistantId, null)
+    // 解绑不再产生裸对话：回退到默认助手。
+    assert.equal((await service.get(id))?.assistantId, DEFAULT_ASSISTANT_ID)
 
     const missing = await service.setAssistant('missing', 'x')
     assert.equal(missing.ok, false)

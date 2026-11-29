@@ -182,7 +182,7 @@ test('branchConversation：自由对话继承模型参数，小组分叉落自�
     })
     assert.equal(branched.ok, true)
     if (!branched.ok) return
-    assert.equal(branched.value.assistantId, null)
+    assert.equal(branched.value.assistantId, DEFAULT_ASSISTANT_ID)
     assert.equal(branched.value.model, 'deepseek-chat')
     assert.equal(branched.value.providerId, 'deepseek')
     assert.equal(branched.value.params?.temperature, 0.3)
@@ -204,7 +204,7 @@ test('branchConversation：自由对话继承模型参数，小组分叉落自�
     })
     assert.equal(fromGroup.ok, true)
     if (fromGroup.ok) {
-      assert.equal(fromGroup.value.assistantId, null)
+      assert.equal(fromGroup.value.assistantId, DEFAULT_ASSISTANT_ID)
       assert.equal(fromGroup.value.groupId, null)
     }
   })
