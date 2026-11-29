@@ -87,3 +87,25 @@ class TestRedProof(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestContractProof(unittest.TestCase):
+    """契约变更改旧断言：纯测试提交 + TDD-Contract 说明，二者缺一不可。"""
+
+    def test_missing_contract_trailer_is_rejected(self):
+        self.assertTrue(tdd_gate.missing_contract_proof("test: 同步旧断言\n"))
+
+    def test_empty_contract_trailer_is_rejected(self):
+        self.assertTrue(tdd_gate.missing_contract_proof("test: 同步旧断言\n\nTDD-Contract:   \n"))
+
+    def test_contract_trailer_satisfies_requirement(self):
+        msg = (
+            "test: 同步旧断言\n\n"
+            "TDD-Contract: assistantId 收紧为必填，原「裸对话 null」断言已废弃\n"
+        )
+        self.assertFalse(tdd_gate.missing_contract_proof(msg))
+
+    def test_removed_assertion_still_flagged_by_content_check(self):
+        """内容层规则不变：删断言仍然要被 analyze_test_diff 看见。"""
+        diff = ["-    assert x is None", "+    assert x == 'builtin'"]
+        self.assertTrue(tdd_gate.analyze_test_diff(diff))

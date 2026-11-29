@@ -38,6 +38,7 @@ DANGER_HINT = re.compile(
     re.IGNORECASE,
 )
 RED_TRAILER = re.compile(r"^\s*TDD-Red:\s*\S+", re.IGNORECASE | re.MULTILINE)
+CONTRACT_TRAILER = re.compile(r"^\s*TDD-Contract:\s*\S+", re.IGNORECASE | re.MULTILINE)
 
 # 不参与源码扫描：文档、配置、脚本自身
 SKIP_EXT = (".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg")
@@ -107,6 +108,11 @@ def missing_red_proof(commit_msg: str) -> bool:
     return not RED_TRAILER.search(commit_msg or "")
 
 
+def missing_contract_proof(commit_msg: str) -> bool:
+    """业务契约变更导致旧断言失效时，提交信息必须写明为什么原断言错了。"""
+    return not CONTRACT_TRAILER.search(commit_msg or "")
+
+
 # ---------------------------------------------------------------- git 交互
 def git(*args: str) -> str:
     try:
@@ -149,12 +155,16 @@ def check() -> int:
     new_tests = [f for f, s in changes.items() if is_test(f) and s == "A"]
 
     problems = []
+    assertion_changes = []
     for f in tests:
         if _norm(f) == GATE_TEST_PATH:
             print(f"[tdd-gate] {f} 是门禁自身的测试夹具，跳过内容扫描")
             continue
         for p in analyze_test_diff(staged_diff(f)):
-            problems.append(f"{f}: {p}")
+            if "删改了" in p:
+                assertion_changes.append(f"{f}: {p}")
+            else:
+                problems.append(f"{f}: {p}")
     for f in srcs:
         for p in analyze_src_diff(staged_diff(f)):
             problems.append(f"{f}: {p}")
@@ -164,11 +174,25 @@ def check() -> int:
         print("           提交信息必须包含 'TDD-Red: <说明>'，即你确实见过它失败。")
         print("           commit-msg 钩子会校验；未安装钩子时 CI 仍然拦得住。")
 
+    if assertion_changes:
+        if srcs:
+            # 同一笔里既改实现又改旧断言：最可疑的形状，硬拦。
+            problems.extend(assertion_changes)
+            problems.append("本次提交同时改了源码与旧断言——请拆成「源码」「纯测试」两次提交")
+        else:
+            print("[tdd-gate] 检测到纯测试提交删改断言；将由 commit-msg 校验 TDD-Contract 说明")
+            for item in assertion_changes:
+                print("  - " + item)
+
     if problems:
         print("\n[tdd-gate] 发现可疑改动，提交已阻止：\n")
         for p in problems:
             print("  - " + p)
-        print("\n如果确实要改断言，请单独一次提交，并在提交信息里说明原断言为什么是错的。")
+        print(
+            "\n如果确实是业务契约变更导致旧断言失效，请单独一次纯测试提交，"
+            "并在提交信息里写：\n"
+            "  TDD-Contract: <原断言为什么因契约变更而失效>\n"
+        )
         return 2
 
     print("[tdd-gate] 暂存区检查通过")
@@ -184,11 +208,39 @@ def check_message(msg_file: str) -> int:
         print(f"[tdd-gate] 读不到提交信息：{exc}")
         return 1
 
-    if msg.lstrip().startswith("Merge ") or "TDD-Red: n/a" in msg.lower():
-        # 合并提交不查；显式声明不适用时放行（留痕，可追溯）
+    if msg.lstrip().startswith("Merge "):
+        # 合并提交不查（没有人工编辑的信息，追溯看被合入的提交）
         return 0
 
-    new_tests = [f for f, s in staged_changes().items() if is_test(f) and s == "A"]
+    changes = staged_changes()
+    srcs = [f for f, s in changes.items() if not is_test(f) and s != "D" and is_code(f)]
+    new_tests = [f for f, s in changes.items() if is_test(f) and s == "A"]
+
+    # 契约变更改旧断言：必须是纯测试提交，且写明原断言为何失效。
+    assertion_changes = []
+    for f, status in changes.items():
+        if not is_test(f) or status == "D" or _norm(f) == GATE_TEST_PATH:
+            continue
+        if any("删改了" in p for p in analyze_test_diff(staged_diff(f))):
+            assertion_changes.append(f)
+
+    if assertion_changes:
+        if srcs:
+            print("\n[tdd-gate] 同一笔提交既改源码又改旧断言，已阻止：\n")
+            for f in assertion_changes:
+                print(f"  - {f}")
+            print("\n请拆成两次提交：先源码，再纯测试。\n")
+            return 2
+        if missing_contract_proof(msg):
+            print("\n[tdd-gate] 改动了旧断言，但提交信息里没有 TDD-Contract 说明：\n")
+            for f in assertion_changes:
+                print(f"  - {f}")
+            print(
+                "\n契约变更导致旧断言失效时，请在提交信息里加一行，例如：\n"
+                "  TDD-Contract: 会话 assistantId 由可空收紧为必填，原「裸对话 null」断言已废弃\n"
+            )
+            return 2
+
     if not new_tests:
         return 0
 
