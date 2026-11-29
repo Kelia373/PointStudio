@@ -70,6 +70,10 @@ export function normalizeMountPath(raw: unknown): PathCheck {
     // 盘符根：补回一个反斜杠。
     return { ok: true, value: `${trimmed}\\` }
   }
+  // Windows 路径统一成反斜杠，保证 D:/foo 与 D:\foo 去重一致。
+  if (isWindows || isUnc) {
+    return { ok: true, value: trimmed.replace(/\//g, '\\') }
+  }
   return { ok: true, value: trimmed }
 }
 
@@ -109,7 +113,9 @@ export function isBlockedSensitivePath(absPath: string): boolean {
   if (
     [
       'id_rsa',
+      'id_rsa.pub',
       'id_ed25519',
+      'id_ed25519.pub',
       'id_ed25519_sk',
       'credentials',
       'credentials.json',
@@ -119,7 +125,14 @@ export function isBlockedSensitivePath(absPath: string): boolean {
   ) {
     return true
   }
-  return /^\.env(\.(local|production|development|test|staging))?$/.test(base)
+  if (base.endsWith('.pem')) {
+    return true
+  }
+  // `.env` 及所有 `.env.*` 默认全拦，只放行模板文件。
+  if (base === '.env' || base.startsWith('.env.')) {
+    return !['.env.example', '.env.sample', '.env.template'].includes(base)
+  }
+  return false
 }
 
 /** 取文件名（不依赖 node:path，纯字符串）。 */

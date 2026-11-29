@@ -695,3 +695,57 @@ test('思考流落盘：assistant 消息带 reasoning/reasoningMs，下一轮历
   const second = histories[1]
   assert.equal(second.some((content) => content.includes('先想想')), false)
 })
+
+test('附带本地文件：只存引用不存正文；读失败整轮拒绝', async () => {
+  const engine = { provider: makeProvider(['好']), apiKey: 'k', baseUrl: 'x', model: 'm' }
+  await withFlow(async ({ conversations, conversationId, assistants }) => {
+    for await (const _chunk of streamAssistantReply(
+      conversationId,
+      '看这个',
+      {
+        conversations,
+        assistants,
+        engine,
+        readLocalFile: async () => ({
+          ok: true,
+          value: {
+            path: '/w/a.md',
+            name: 'a.md',
+            sizeBytes: 5,
+            truncated: false,
+            content: 'hello',
+            lineCount: 1
+          }
+        })
+      },
+      [],
+      ['/w/a.md']
+    )) {
+      // 消费流
+    }
+    const messages = await conversations.listMessages(conversationId)
+    assert.deepEqual(messages[0].attachedFiles, [
+      { path: '/w/a.md', name: 'a.md', sizeBytes: 5, truncated: false }
+    ])
+    assert.equal(messages[0].content, '看这个', '历史里只存用户原文，不存文件正文')
+  })
+
+  await withFlow(async ({ conversations, conversationId, assistants }) => {
+    await assert.rejects(async () => {
+      for await (const _chunk of streamAssistantReply(
+        conversationId,
+        'x',
+        {
+          conversations,
+          assistants,
+          engine,
+          readLocalFile: async () => ({ ok: false, errors: ['E_BINARY_FILE'] })
+        },
+        [],
+        ['/w/a.png']
+      )) {
+        // 不该走到这里
+      }
+    }, /E_BINARY_FILE/)
+  })
+})

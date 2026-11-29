@@ -16,7 +16,17 @@ export const CHAT_CHANNELS = {
 } as const
 
 /** 错误码是稳定契约：渲染进程按码判断，不解析文案、不看堆栈。 */
-export type ChatErrorCode = 'E_BAD_INPUT' | 'E_INTERNAL' | 'E_UPSTREAM' | 'E_VISION_UNSUPPORTED'
+export type ChatErrorCode =
+  | 'E_BAD_INPUT'
+  | 'E_INTERNAL'
+  | 'E_UPSTREAM'
+  | 'E_VISION_UNSUPPORTED'
+  | 'E_PATH_BLOCKED'
+  | 'E_BAD_PATH'
+  | 'E_PATH_NOT_FOUND'
+  | 'E_NOT_A_FILE'
+  | 'E_BINARY_FILE'
+  | 'E_FILE_UNREADABLE'
 
 /**
  * `chat:send` 的请求。
@@ -544,6 +554,8 @@ export interface AgentRunRequest {
   confirmedStepIds?: string[]
   /** 当前 Agent 的权限模式；缺省 smart，主进程据此决定哪些步骤要确认。 */
   permissionMode?: AgentPermissionMode
+  /** 会话绑定的本地目录挂载：给了就把 read_text_file 限制在该 rootPath 内。 */
+  workspaceId?: string | null
 }
 
 export interface AgentBridge {

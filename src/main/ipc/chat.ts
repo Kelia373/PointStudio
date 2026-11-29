@@ -27,9 +27,34 @@ import { isChatSendRequest, isUuid } from './validators.ts'
 
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
-function toChatErrorCode(error: unknown): 'E_UPSTREAM' | 'E_INTERNAL' | 'E_VISION_UNSUPPORTED' {
-  if (error instanceof Error && error.message === 'E_VISION_UNSUPPORTED') {
-    return 'E_VISION_UNSUPPORTED'
+function toChatErrorCode(
+  error: unknown
+):
+  | 'E_UPSTREAM'
+  | 'E_INTERNAL'
+  | 'E_VISION_UNSUPPORTED'
+  | 'E_PATH_BLOCKED'
+  | 'E_BAD_PATH'
+  | 'E_PATH_NOT_FOUND'
+  | 'E_NOT_A_FILE'
+  | 'E_BINARY_FILE'
+  | 'E_FILE_UNREADABLE' {
+  if (error instanceof Error) {
+    if (error.message === 'E_VISION_UNSUPPORTED') {
+      return 'E_VISION_UNSUPPORTED'
+    }
+    // 本地文件读取错误原样透传：界面要按码给具体提示，不能一律变「内部错误」。
+    const passthrough = [
+      'E_PATH_BLOCKED',
+      'E_BAD_PATH',
+      'E_PATH_NOT_FOUND',
+      'E_NOT_A_FILE',
+      'E_BINARY_FILE',
+      'E_FILE_UNREADABLE'
+    ]
+    if (passthrough.includes(error.message)) {
+      return error.message as ReturnType<typeof toChatErrorCode>
+    }
   }
   return error instanceof ProviderError ? 'E_UPSTREAM' : 'E_INTERNAL'
 }
@@ -44,6 +69,8 @@ export interface ChatIpcOptions {
   onUsageRecorded?: ChatFlowDeps['onUsageRecorded']
   /** 读取附图 base64；不注入则带图消息按无图处理（本地假回复也能跑）。 */
   readImage?: ChatFlowDeps['readImage']
+  /** 读取附带本地文件（零拷贝）；不注入则 localFilePaths 会被忽略。 */
+  readLocalFile?: ChatFlowDeps['readLocalFile']
 }
 
 /** 注册聊天域的通道。由组合根（src/main/index.ts）在窗口就绪前调用一次。 */
@@ -81,12 +108,14 @@ async function streamReply(
 ): Promise<void> {
   const { id, conversationId, text } = request
   const images = request.images ?? []
+  const localFilePaths = request.localFilePaths ?? []
   try {
     for await (const chunk of streamAssistantReply(conversationId, text, {
       conversations: options.conversations,
       assistants: options.assistants,
       engine: options.engine,
       ...(options.readImage ? { readImage: options.readImage } : {}),
+      ...(options.readLocalFile ? { readLocalFile: options.readLocalFile } : {}),
       ...(request.assistantId ? { assistantOverride: request.assistantId } : {}),
       signal,
       retrieval: options.retrieval,
@@ -116,7 +145,7 @@ async function streamReply(
           sender.send(CHAT_CHANNELS.notice, { id, droppedCount } satisfies ChatNoticeEvent)
         }
       }
-    }, images)) {
+    }, images, localFilePaths)) {
       if (sender.isDestroyed()) {
         return
       }

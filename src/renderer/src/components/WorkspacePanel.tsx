@@ -84,6 +84,10 @@ export default function WorkspacePanel({
       return
     }
     setMessage('已取消挂载；本地文件夹未删除')
+    // 主进程已把关联会话的 workspaceId 置回 null，界面要立刻刷新绑定态。
+    if (boundWorkspaceId === id) {
+      onBound?.()
+    }
     await reload()
   }
 

@@ -16,6 +16,8 @@ export type ServiceResult<T> = { ok: true; value: T } | { ok: false; errors: str
 export interface LocalFs {
   stat(absolutePath: string): Promise<{ kind: 'file' | 'dir' | 'missing'; sizeBytes: number }>
   readFile(absolutePath: string): Promise<Buffer>
+  /** 只读前 limitBytes 字节（大文件不许整个进内存）；不提供时回落到 readFile。 */
+  readHead?(absolutePath: string, limitBytes: number): Promise<Buffer>
   readdir(
     absolutePath: string
   ): Promise<Array<{ name: string; kind: 'file' | 'dir'; sizeBytes?: number }>>
@@ -23,8 +25,6 @@ export interface LocalFs {
 }
 
 export const DEFAULT_MAX_READ_BYTES = 100_000
-/** 硬上限：超过就不读进内存（1GB 文本文件不能先整个读进来再截断）。 */
-export const MAX_READABLE_BYTES = 10 * 1024 * 1024
 
 function joinPath(base: string, relative: string): string {
   if (relative === '') {
@@ -158,10 +158,6 @@ export class LocalFileReadService {
     if (stat.kind !== 'file') {
       return { ok: false, errors: ['E_NOT_A_FILE'] }
     }
-    if (stat.sizeBytes > MAX_READABLE_BYTES) {
-      // 先在 stat 层拦住，别把大文件整个读进内存。
-      return { ok: false, errors: ['E_FILE_TOO_LARGE'] }
-    }
 
     // 软链 / junction 复检：真身若落在敏感目录（如 docs -> .ssh），照样拒。
     let real: string
@@ -177,7 +173,12 @@ export class LocalFileReadService {
     const maxBytes = Math.max(1, options.maxBytes ?? this.defaultMaxBytes)
     let bytes: Buffer
     try {
-      bytes = await this.fs.readFile(real)
+      // 只读前 maxBytes+1 字节：用多出的 1 字节判断是否真的截断，
+      // 避免把几百 MB 的文本整个读进内存（readHead 未注入时才回落）。
+      bytes =
+        this.fs.readHead !== undefined
+          ? await this.fs.readHead(real, maxBytes + 1)
+          : await this.fs.readFile(real)
     } catch {
       return { ok: false, errors: ['E_FILE_UNREADABLE'] }
     }
@@ -185,7 +186,7 @@ export class LocalFileReadService {
       return { ok: false, errors: ['E_BINARY_FILE'] }
     }
 
-    const truncated = bytes.length > maxBytes
+    const truncated = stat.sizeBytes > maxBytes || bytes.length > maxBytes
     let content = (truncated ? bytes.subarray(0, maxBytes) : bytes).toString('utf8')
     if (truncated && content.endsWith('\uFFFD')) {
       // 截断可能切在一个多字节字符中间：去掉半个替换字符，别把乱码喂给模型。
@@ -197,7 +198,7 @@ export class LocalFileReadService {
       value: {
         path,
         name,
-        sizeBytes: bytes.length,
+        sizeBytes: stat.sizeBytes,
         truncated,
         content,
         lineCount: content === '' ? 0 : content.split('\n').length

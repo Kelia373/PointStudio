@@ -203,3 +203,15 @@ test('isChatSendRequest：纯图消息允许无文字，纯文字无图也照旧
   assert.equal(isChatSendRequest({ ...base, text: '' }), false, '既没字也没图要拒')
   assert.equal(isChatSendRequest({ ...base, text: 'hi', images: [{ ...images[0], mimeType: 'x' }] }), false)
 })
+
+test('isChatSendRequest：localFilePaths 可选、最多 6 个、必须是非空字符串', () => {
+  const base = { id: UUID, conversationId: UUID, text: 'x' }
+  assert.equal(isChatSendRequest({ ...base, localFilePaths: ['C:\\a.md'] }), true)
+  assert.equal(isChatSendRequest({ ...base, localFilePaths: [] }), true)
+  assert.equal(isChatSendRequest({ ...base, localFilePaths: [''] }), false)
+  assert.equal(isChatSendRequest({ ...base, localFilePaths: [42] }), false)
+  assert.equal(
+    isChatSendRequest({ ...base, localFilePaths: Array.from({ length: 7 }, (_i, n) => `/f${n}.md`) }),
+    false
+  )
+})

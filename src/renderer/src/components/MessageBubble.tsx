@@ -4,7 +4,7 @@ import { useState } from 'react'
 
 import type { HandoffEnvelopeDto, RouteDecisionDto } from '../../../shared/types/ipc.ts'
 import { Slot } from '../runtime/SlotRenderer'
-import type { MessageImageDto } from '../../../shared/types/ipc.ts'
+import type { AttachedFileRefDto, MessageImageDto } from '../../../shared/types/ipc.ts'
 import { shouldShowMessageText } from '../lib/imageTokens'
 import ConfirmButton from './ConfirmButton'
 import { ImageLightbox, ImageThumbs, InlineImageText, type LightboxState } from './ChatImages'
@@ -54,7 +54,8 @@ export default function MessageBubble({
   onBranch,
   actionsDisabled = false,
   assistantMeta = null,
-  images = []
+  images = [],
+  attachedFiles = []
 }: {
   role: BubbleRole
   content: string
@@ -101,6 +102,8 @@ export default function MessageBubble({
   assistantMeta?: AssistantBubbleMeta | null
   /** 用户提问的附图元数据（助手消息为空）。 */
   images?: MessageImageDto[]
+  /** 用户提问附带的本地文件引用（只记路径与大小）。 */
+  attachedFiles?: AttachedFileRefDto[]
 }) {
   const [editing, setEditing] = useState(false)
   const [lightbox, setLightbox] = useState<LightboxState | null>(null)
@@ -216,6 +219,16 @@ export default function MessageBubble({
         <>
           {images.length > 0 ? (
             <ImageThumbs images={images} onOpen={(start) => setLightbox({ images, start })} />
+          ) : null}
+          {attachedFiles.length > 0 ? (
+            <div className="msg__files">
+              {attachedFiles.map((file) => (
+                <span key={file.path} className="msg__file" title={file.path}>
+                  {file.name}
+                  {file.truncated ? '（截断）' : ''}
+                </span>
+              ))}
+            </div>
           ) : null}
           {shouldShowMessageText(content, images.length) ? (
             <div className="msg__body">

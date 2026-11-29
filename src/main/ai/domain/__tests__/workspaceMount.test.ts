@@ -110,3 +110,32 @@ test('敏感路径：ADS 后缀与尾点/尾空格绕不过黑名单', () => {
     assert.equal(isBlockedSensitivePath(path), true, path)
   }
 })
+
+test('敏感路径：.env 所有变体默认拦，只放行模板；私钥与 .pem 也拦', () => {
+  for (const path of [
+    '/r/.env.prod',
+    '/r/.env.dev',
+    '/r/.env.secret',
+    '/r/id_rsa.pub',
+    '/r/id_ed25519.pub',
+    '/r/cert.pem',
+    '/r/key.PEM'
+  ]) {
+    assert.equal(isBlockedSensitivePath(path), true, path)
+  }
+  for (const path of ['/r/.env.example', '/r/.env.sample', '/r/.env.template']) {
+    assert.equal(isBlockedSensitivePath(path), false, path)
+  }
+})
+
+test('路径规范化：Windows 正斜杠统一成反斜杠，D:/foo 与 D:\\foo 等价', () => {
+  assert.deepEqual(normalizeMountPath('D:/Project/PointStudio'), {
+    ok: true,
+    value: 'D:\\Project\\PointStudio'
+  })
+  assert.equal(
+    normalizeMountPath('D:/Project/PointStudio').ok &&
+      normalizeMountPath('D:\\Project\\PointStudio').ok,
+    true
+  )
+})

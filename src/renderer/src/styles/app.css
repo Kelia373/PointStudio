@@ -5793,6 +5793,24 @@ select:focus {
   white-space: pre-wrap;
 }
 
+/* Phase 1：用户消息里的本地文件引用标签（只显示名字，路径在 title 里） */
+.msg__files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-1);
+}
+
+.msg__file {
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--rad-pill);
+  background: var(--raise);
+  color: var(--fg-3);
+  font-size: var(--fs-xs);
+  font-family: var(--mono);
+}
+
 /* 灯箱：全屏遮罩 + 居中大图 */
 .lightbox {
   position: fixed;
@@ -5868,6 +5886,80 @@ select:focus {
 }
 
 /* 输入框附图：上方 68×68 托盘 + 行内胶囊 + 左下圆形 + */
+.composer__files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-3) 0;
+}
+
+.composer__file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--rad-pill);
+  background: var(--raise);
+}
+
+.composer__file-name {
+  border: none;
+  background: none;
+  color: var(--fg-2);
+  font-size: var(--fs-xs);
+  font-family: var(--mono);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer__file-x {
+  border: none;
+  background: none;
+  color: var(--fg-3);
+  font-size: var(--fs-sm);
+  line-height: 1;
+}
+
+.composer__file-preview {
+  margin: var(--sp-1) var(--sp-3) 0;
+  border: 1px solid var(--line);
+  border-radius: var(--rad-ctl);
+  padding: var(--sp-2);
+}
+
+.composer__file-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  color: var(--fg-3);
+  font-size: var(--fs-xs);
+  font-family: var(--mono);
+}
+
+.composer__file-preview-close {
+  border: none;
+  background: none;
+  color: var(--fg-3);
+  font-size: var(--fs-xs);
+}
+
+.composer__file-preview-body {
+  margin: var(--sp-1) 0 0;
+  max-height: 200px;
+  overflow: auto;
+  padding: var(--sp-2);
+  border-radius: var(--rad-ctl);
+  background: var(--panel-2);
+  color: var(--fg-2);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  white-space: pre-wrap;
+}
+
 .composer__thumbs {
   display: flex;
   flex-wrap: wrap;

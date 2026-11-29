@@ -1,7 +1,7 @@
 import { app, BrowserWindow, Menu, nativeImage, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { access, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { access, mkdir, open, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { DeepSeekProvider } from './ai/providers/deepseek.ts'
@@ -273,6 +273,16 @@ function buildServices(): Services {
       }
     },
     readFile: (absolutePath) => readFile(absolutePath),
+    readHead: async (absolutePath, limitBytes) => {
+      const handle = await open(absolutePath, 'r')
+      try {
+        const buffer = Buffer.alloc(limitBytes)
+        const { bytesRead } = await handle.read(buffer, 0, limitBytes, 0)
+        return buffer.subarray(0, bytesRead)
+      } finally {
+        await handle.close()
+      }
+    },
     readdir: async (absolutePath) => {
       const entries = await readdir(absolutePath, { withFileTypes: true })
       return entries.map((entry) => ({
@@ -437,7 +447,12 @@ void app.whenReady().then(async () => {
   })) {
     tools.register(tool)
   }
-  registerAgentIpc({ engine, tools })
+  registerAgentIpc({
+    engine,
+    tools,
+    mounts: services.workspaceMounts,
+    files: services.localFiles
+  })
 
   // 外部 MCP 服务：接入的工具进同一个注册表，Agent 因而能直接调用。
   const mcpConnections = new McpConnections(tools)

@@ -4,6 +4,7 @@
 // 过程用事件推给界面（plan / step / replan / done），界面据此显示，
 // 不需要轮询、也不需要猜当前在哪一步。
 import { ipcMain } from 'electron'
+import { join } from 'node:path'
 
 import {
   AGENT_CHANNELS,
@@ -14,7 +15,10 @@ import {
 } from '../../shared/types/ipc.ts'
 import { executePlan } from '../ai/agent/executor.ts'
 import type { Plan } from '../ai/agent/plan.ts'
-import type { ToolRegistry } from '../ai/tools/registry.ts'
+import { ToolRegistry } from '../ai/tools/registry.ts'
+import { createBuiltinTools } from '../ai/tools/builtin/index.ts'
+import type { LocalFileReadService } from '../services/localFileReadService.ts'
+import type { WorkspaceMountService } from '../services/workspaceMountService.ts'
 import { runGoal } from '../services/agentLoop.ts'
 import { toPlanView } from '../services/agentRunService.ts'
 import type { ChatEngineDeps } from '../services/chatEngine.ts'
@@ -26,6 +30,40 @@ export interface AgentIpcOptions {
   tools: ToolRegistry
   /** 最多重规划几次。 */
   maxReplans?: number
+  /** 目录挂载（可选）：会话绑定了工作区时，read_text_file 收在该目录内。 */
+  mounts?: WorkspaceMountService
+  files?: LocalFileReadService
+}
+
+/**
+ * 给「绑定了本地目录」的一轮 Agent 造一份工具表：
+ * 内置 read_text_file 换成受控版本（rootPath 内 + 敏感文件黑名单 + 截断），
+ * 其它工具（MCP 等）原样带过去。
+ */
+function buildWorkspaceTools(
+  rootPath: string,
+  base: ToolRegistry,
+  files: LocalFileReadService
+): ToolRegistry {
+  const registry = new ToolRegistry()
+  for (const tool of createBuiltinTools({
+    readTextFile: async (relativePath: string) => {
+      const absolute = join(rootPath, relativePath)
+      const result = await files.readTextFile(absolute)
+      if (!result.ok) {
+        throw new Error(result.errors[0] ?? 'E_FILE_UNREADABLE')
+      }
+      return result.value.content
+    }
+  })) {
+    registry.register(tool)
+  }
+  for (const tool of base.list()) {
+    if (!['calc', 'now', 'read_text_file'].includes(tool.name)) {
+      registry.register(tool)
+    }
+  }
+  return registry
 }
 
 function toDto(plan: Plan, mode: AgentPermissionMode): PlanViewDto {
@@ -48,15 +86,28 @@ export function registerAgentIpc(options: AgentIpcOptions): void {
         }
       }
 
+      // 会话绑定了本地目录时，read_text_file 收在该目录内；否则沿用旧的导入目录。
+      const mount =
+        request.workspaceId !== undefined &&
+        request.workspaceId !== null &&
+        options.mounts !== undefined &&
+        options.files !== undefined
+          ? await options.mounts.get(request.workspaceId)
+          : null
+      const runTools =
+        mount !== null && options.files !== undefined
+          ? buildWorkspaceTools(mount.rootPath, options.tools, options.files)
+          : options.tools
+
       // 后台跑，立刻返回——过程靠事件推。
       void (async () => {
         try {
           const result = await runGoal(goal, {
             generate: (target) =>
-              generatePlan(target, { engine: options.engine, tools: options.tools, now: () => new Date().toISOString() }),
+              generatePlan(target, { engine: options.engine, tools: runTools, now: () => new Date().toISOString() }),
             execute: (plan, execOptions) =>
               executePlan(plan, {
-                tools: options.tools,
+                tools: runTools,
                 confirmedStepIds: execOptions.confirmedStepIds,
                 permissionMode: mode,
                 onStepChange: (current) => emit({ type: 'step', plan: toDto(current, mode) })
@@ -64,7 +115,7 @@ export function registerAgentIpc(options: AgentIpcOptions): void {
             replan: (request_) =>
               replanAfterFailure(request_, {
                 engine: options.engine,
-                tools: options.tools,
+                tools: runTools,
                 now: () => new Date().toISOString()
               }),
             maxReplans: options.maxReplans ?? 1,
