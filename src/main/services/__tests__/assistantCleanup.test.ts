@@ -53,7 +53,7 @@ test('删除助手后，引用它的会话被解绑', async () => {
     const result = await removeAssistantAndUnbind(assistants, conversations, assistantId)
     assert.equal(result.ok, true)
 
-    assert.equal((await conversations.get(conversationId))?.assistantId, null, '不该留下悬空引用')
+    assert.equal((await conversations.get(conversationId))?.assistantId, DEFAULT_ASSISTANT_ID, '解绑回退到默认助手，不留空')
     assert.deepEqual(await assistants.list(), [])
   })
 })
@@ -97,7 +97,7 @@ test('删除助手时连带清掉主聊天的 isHome，不留悬挂标记', asyn
     assert.equal(removed.ok, true)
 
     const saved = (await conversations.list()).find((item) => item.id === home.value.id)
-    assert.equal(saved?.assistantId, null)
+    assert.equal(saved?.assistantId, DEFAULT_ASSISTANT_ID)
     assert.equal(saved?.isHome, undefined, '解绑后不得保留 isHome')
   })
 })

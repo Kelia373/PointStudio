@@ -37,7 +37,11 @@ PointStudio 是一个 AI 工作台，个人版与企业版共用同一内核。
 bash scripts/install-hooks.sh          # 每个 clone 跑一次
 python scripts/tdd_gate.py --check     # 只查暂存区
 python scripts/tdd_gate.py --all       # 内容检查 + 全部测试（CI 跑这个）
+python scripts/tdd_gate.py --range origin/master..HEAD   # 逐提交检查（CI 在 PR 上跑）
 ```
+
+改旧断言（业务契约变更）时，拆成「源码」「纯测试」两次提交，纯测试那笔写
+`TDD-Contract: <原断言为何失效>`；混改或缺少说明都会被本地钩子与 CI 拒绝。
 
 ```powershell
 powershell -File scripts\dev.ps1       # 开发模式（或双击 dev.cmd）

@@ -10,6 +10,7 @@ import {
 } from '../backup.ts'
 import type { Assistant } from '../assistant.ts'
 import type { Conversation, Message } from '../conversation.ts'
+import { DEFAULT_ASSISTANT_ID } from '../assistant.ts'
 
 const NOW = '2026-01-01T00:00:00.000Z'
 
@@ -17,7 +18,7 @@ function sampleConversation(id = 'c-1'): Conversation {
   return {
     id,
     title: '会话',
-    assistantId: null,
+    assistantId: 'a-1',
     createdAt: NOW,
     updatedAt: NOW
   }
@@ -118,4 +119,27 @@ test('汇总数量用于恢复前提示用户', () => {
   )
 
   assert.deepEqual(summarizeBackup(doc), { conversations: 2, messages: 1, assistants: 1 })
+})
+
+test('旧备份里的 assistantId: null 导入时归一到默认助手', () => {
+  const legacy = {
+    version: BACKUP_VERSION,
+    exportedAt: NOW,
+    conversations: [
+      {
+        id: 'c-1',
+        title: '旧会话',
+        assistantId: null,
+        createdAt: NOW,
+        updatedAt: NOW
+      }
+    ],
+    messages: [],
+    assistants: []
+  }
+
+  const parsed = parseBackup(JSON.stringify(legacy))
+  assert.equal(parsed.ok, true)
+  if (!parsed.ok) return
+  assert.equal(parsed.value.conversations[0].assistantId, DEFAULT_ASSISTANT_ID)
 })

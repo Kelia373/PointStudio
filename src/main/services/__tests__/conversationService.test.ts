@@ -2,7 +2,7 @@
 // 用真实临时目录，覆盖「关掉再打开」这类持久化真问题。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -10,9 +10,11 @@ import { JsonFileStore } from '../../data/fileStore.ts'
 import { ConversationService } from '../conversationService.ts'
 import type { Conversation, Message } from '../../ai/domain/conversation.ts'
 import { DEFAULT_CONVERSATION_TITLE } from '../../ai/domain/conversation.ts'
+import { DEFAULT_ASSISTANT_ID } from '../../ai/domain/assistant.ts'
 
 interface Harness {
   service: ConversationService
+  dir: string
   reopen: () => ConversationService
 }
 
@@ -30,7 +32,7 @@ async function withService(run: (ctx: Harness) => Promise<void>): Promise<void> 
     )
   }
   try {
-    await run({ service: build(), reopen: build })
+    await run({ service: build(), dir, reopen: build })
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -224,7 +226,8 @@ test('绑定与解绑助手', async () => {
 
     const unbound = await service.setAssistant(id, null)
     assert.equal(unbound.ok, true)
-    assert.equal((await service.get(id))?.assistantId, null)
+    // 解绑不再产生裸对话：回退到默认助手。
+    assert.equal((await service.get(id))?.assistantId, DEFAULT_ASSISTANT_ID)
 
     const missing = await service.setAssistant('missing', 'x')
     assert.equal(missing.ok, false)
@@ -411,5 +414,24 @@ test('adoptMany：一次收编多条，不动 updatedAt，并清掉 isHome', asy
     const again = await service.adoptMany([first.value.id], 'builtin')
     assert.equal(again.ok, true)
     if (again.ok) assert.equal(again.value, 0, '幂等：已在目标名下不算改动')
+  })
+})
+
+test('读出口兜底：历史文件里的 assistantId: null 在内存层补成默认助手', async () => {
+  await withService(async ({ dir, reopen }) => {
+    const now = '2026-01-01T00:00:00.000Z'
+    const legacy = {
+      version: 1,
+      items: [
+        { id: 'c-legacy', title: '旧会话', assistantId: null, createdAt: now, updatedAt: now }
+      ]
+    }
+    await writeFile(join(dir, 'conversations.json'), JSON.stringify(legacy), 'utf8')
+
+    const restarted = reopen()
+    const list = await restarted.list()
+    assert.equal(list.length, 1)
+    assert.equal(list[0].assistantId, DEFAULT_ASSISTANT_ID)
+    assert.equal((await restarted.get('c-legacy'))?.assistantId, DEFAULT_ASSISTANT_ID)
   })
 })
