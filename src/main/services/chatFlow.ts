@@ -10,7 +10,12 @@ import { formatHitsForPrompt } from './retrievalService.ts'
 import type { ConversationService } from './conversationService.ts'
 import { streamReplyText, type ChatEngineDeps, type ReplyOptions } from './chatEngine.ts'
 import { capabilitiesForSend } from '../ai/providers/modelCapabilities.ts'
-import type { ImageMimeTypeDto, MessageImageDto } from '../../shared/types/ipc.ts'
+import type {
+  AttachedFileRefDto,
+  ImageMimeTypeDto,
+  LocalFileReadDto,
+  MessageImageDto
+} from '../../shared/types/ipc.ts'
 
 /** 把消息里的附图 id 读成 base64；读不出来的单张直接跳过（不崩整条会话）。 */
 async function readImages(
@@ -80,6 +85,10 @@ export interface ChatFlowDeps {
   readImage?: (
     id: string
   ) => Promise<{ base64: string; mimeType: ImageMimeTypeDto } | null>
+  /** 读取附带本地文本文件（零拷贝；缺省表示不支持，带了路径就报错）。 */
+  readLocalFile?: (
+    absolutePath: string
+  ) => Promise<{ ok: true; value: LocalFileReadDto } | { ok: false; errors: string[] }>
   /** 思考增量：转给界面实时展示。 */
   onReasoning?: (delta: string) => void
   /** 真实用量：转给界面检查器（账本另走 onUsageRecorded）。 */
@@ -149,7 +158,8 @@ export async function* streamAssistantReply(
   conversationId: string,
   prompt: string,
   deps: ChatFlowDeps,
-  images: MessageImageDto[] = []
+  images: MessageImageDto[] = [],
+  localFilePaths: string[] = []
 ): AsyncGenerator<string, void, unknown> {
   const conversation = await deps.conversations.get(conversationId)
   if (!conversation) {
@@ -203,10 +213,54 @@ export async function* streamAssistantReply(
     throw new Error('E_IMAGE_UNREADABLE')
   }
 
+  // 附带本地文件：只读引用、零拷贝；任何一个读失败都整轮拒绝，不静默吞掉。
+  const MAX_ATTACHED_BYTES = 200_000
+  const attachedFiles: AttachedFileRefDto[] = []
+  let filesContext = ''
+  let attachedBytes = 0
+  if (localFilePaths.length > 0) {
+    if (deps.readLocalFile === undefined) {
+      throw new Error('E_FILE_UNREADABLE')
+    }
+    const blocks: string[] = []
+    for (const path of localFilePaths.slice(0, 6)) {
+      const result = await deps.readLocalFile(path)
+      if (!result.ok) {
+        throw new Error(result.errors[0] ?? 'E_FILE_UNREADABLE')
+      }
+      const file = result.value
+      // 按**实际注入**的字节计量，而不是磁盘原大小：readHead 已把超长内容截断，
+      // 否则「一个 5MB 日志截成 100KB」这条路径永远走不到。
+      attachedBytes += Buffer.byteLength(file.content, 'utf8')
+      if (attachedBytes > MAX_ATTACHED_BYTES) {
+        // 6 × 100KB 会直接炸上游上下文，先在本轮入口收住。
+        throw new Error('E_FILES_TOO_LARGE')
+      }
+      attachedFiles.push({
+        path: file.path,
+        name: file.name,
+        sizeBytes: file.sizeBytes,
+        truncated: file.truncated
+      })
+      // 内容里若出现 </file> 会把提示块提前闭合，甚至伪造后续指令：先转义。
+      const safeContent = file.content.replace(/<\/file>/gi, '<\\/file>')
+      blocks.push(
+        `<file path="${file.path}"${file.truncated ? ' truncated="true"' : ''}>\n${safeContent}\n</file>`
+      )
+    }
+    filesContext = blocks.join('\n\n')
+  }
+  // 只影响本轮发给模型的内容；历史仍存用户原文，避免文件正文反复写进上下文。
+  const promptForModel =
+    filesContext === ''
+      ? prompt
+      : `${prompt}\n\n以下是用户随本轮消息附带的本地文件内容（只读引用，按需引用，不要整段复述）：\n${filesContext}`
+
   const saved = await deps.conversations.appendMessage(conversationId, {
     role: 'user',
     content: prompt,
-    ...(images.length > 0 ? { images } : {})
+    ...(images.length > 0 ? { images } : {}),
+    ...(attachedFiles.length > 0 ? { attachedFiles } : {})
   })
   if (!saved.ok) {
     throw new Error(saved.errors[0] ?? 'E_UNKNOWN')
@@ -286,7 +340,7 @@ export async function* streamAssistantReply(
   })
 
   try {
-    for await (const chunk of streamReplyText(prompt, deps.engine, options)) {
+    for await (const chunk of streamReplyText(promptForModel, deps.engine, options)) {
       if (reasoningStartedAt !== null && reasoningEndedAt === null) {
         reasoningEndedAt = Date.now()
       }

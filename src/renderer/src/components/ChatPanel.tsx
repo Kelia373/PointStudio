@@ -70,6 +70,7 @@ import {
   withImageTokens,
   type PendingImage
 } from '../lib/imageTokens'
+import type { AttachedFileRefDto, LocalFileReadDto } from '../../../shared/types/ipc.ts'
 import type { MessageImageDto } from '../../../shared/types/ipc.ts'
 import { AGENT_GROUPS_KEY, parseAgentGroups } from '../lib/agentGroups'
 import { findAgentHomeConversation } from '../lib/conversationBuckets'
@@ -177,13 +178,17 @@ export default function ChatPanel() {
   const [draft, setDraft] = useState('')
   // 待发图片：与 Composer 受控共享，切会话清空。
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([])
+  /** Phase 1：待发送的本地文件（只存引用 + 预览内容，零拷贝）。 */
+  const [pendingFiles, setPendingFiles] = useState<LocalFileReadDto[]>([])
   // 本轮快照：onError 兜底回滚时用（后端未落库时把内容还回输入框）。
-  const inflightSnapshot = useRef<{ text: string; images: PendingImage[] } | null>(null)
+  const inflightSnapshot = useRef<{ text: string; images: PendingImage[]; files: LocalFileReadDto[] } | null>(null)
   // onError 的订阅闭包会用到「最新」草稿，用 ref 避开展示层陈旧闭包。
   const draftRef = useRef(draft)
   draftRef.current = draft
   const pendingImagesRef = useRef(pendingImages)
   pendingImagesRef.current = pendingImages
+  const pendingFilesRef = useRef(pendingFiles)
+  pendingFilesRef.current = pendingFiles
   // 群聊里被 @ 的成员：发送时只有恰好一个时由该成员接管本轮。
   const [mentionedIds, setMentionedIds] = useState<string[]>([])
   // 小组增删改成员后自增，避免 @ 候选每帧去 localStorage 解析一次。
@@ -459,7 +464,7 @@ export default function ChatPanel() {
           prev.filter((message) => message.id !== id && message.id !== `local-${id}`)
         )
         if (snapshot !== null) {
-          restoreSnapshot(snapshot.text, snapshot.images)
+          restoreSnapshot(snapshot.text, snapshot.images, snapshot.files)
         }
         setError(describeError(code))
       } else {
@@ -587,13 +592,25 @@ export default function ChatPanel() {
     // 否则会把用户正在打的图片偷塞进历史请求。
     const snapshot =
       textOverride === undefined
-        ? { text: textOverride ?? draft, images: pendingImages }
+        ? { text: textOverride ?? draft, images: pendingImages, files: pendingFiles }
         : {
             text: textOverride,
-            images: pendingImagesFromDtos(imagesOverride ?? [])
+            images: pendingImagesFromDtos(imagesOverride ?? []),
+            files: [] as LocalFileReadDto[]
           }
     const outgoingImages = snapshot.images.map((image) => image.dto)
-    if ((text === '' && outgoingImages.length === 0) || busy || !conversationId) {
+    // 本地文件只带引用；内容在主进程零拷贝读取，不进历史。
+    const outgoingFiles: AttachedFileRefDto[] = snapshot.files.map((file) => ({
+      path: file.path,
+      name: file.name,
+      sizeBytes: file.sizeBytes,
+      truncated: file.truncated
+    }))
+    if (
+      (text === '' && outgoingImages.length === 0 && outgoingFiles.length === 0) ||
+      busy ||
+      !conversationId
+    ) {
       return
     }
 
@@ -638,6 +655,7 @@ export default function ChatPanel() {
         text,
         route,
         ...(outgoingImages.length > 0 ? { images: outgoingImages } : {}),
+        ...(outgoingFiles.length > 0 ? { attachedFiles: outgoingFiles } : {}),
         attribution: {
           ...(replyOwnerId ? { assistantId: replyOwnerId } : {}),
           ...(activeProviderId ? { providerId: activeProviderId } : {}),
@@ -648,6 +666,7 @@ export default function ChatPanel() {
     if (textOverride === undefined) {
       setDraft('')
       setPendingImages([])
+      setPendingFiles([])
     }
     setBusy(true)
     setInflightId(requestId)
@@ -667,7 +686,8 @@ export default function ChatPanel() {
       // 群聊只 @ 了一个成员时，由该成员接管本轮；多 @/未 @ 仍由会话绑定的组长回答。
       ...(validMentionIds.length === 1 ? { assistantId: validMentionIds[0] } : {}),
       // 无图时省略字段（isMessageImages 拒收空数组）。
-      ...(outgoingImages.length > 0 ? { images: outgoingImages } : {})
+      ...(outgoingImages.length > 0 ? { images: outgoingImages } : {}),
+      ...(outgoingFiles.length > 0 ? { localFilePaths: outgoingFiles.map((file) => file.path) } : {})
     })
     if (result.ok) {
       setMode(result.mode)
@@ -677,7 +697,7 @@ export default function ChatPanel() {
       return
     }
     setMessages((prev) => markStatus(prev, requestId, 'error', `（${describeError(result.code)}）`))
-    restoreSnapshot(snapshot.text, snapshot.images)
+    restoreSnapshot(snapshot.text, snapshot.images, snapshot.files)
     setBusy(false)
     setInflightId(null)
     setInflightConversationId(null)
@@ -689,24 +709,34 @@ export default function ChatPanel() {
    * - 输入框空 → 直接放回；
    * - 已有新内容 → 原文本前插（附图的快照在前，保证旧胶囊仍指旧图），整体重排编号。
    */
-  function restoreSnapshot(text: string, images: PendingImage[]): void {
-    if (text.trim() === '' && images.length === 0) {
+  function restoreSnapshot(
+    text: string,
+    images: PendingImage[],
+    files: LocalFileReadDto[] = []
+  ): void {
+    if (text.trim() === '' && images.length === 0 && files.length === 0) {
       return
     }
     const latestDraft = draftRef.current
     const latestImages = pendingImagesRef.current
-    const hasNewContent = latestDraft.trim() !== '' || latestImages.length > 0
+    const latestFiles = pendingFilesRef.current
+    const hasNewContent =
+      latestDraft.trim() !== '' || latestImages.length > 0 || latestFiles.length > 0
     if (!hasNewContent) {
       // 纯图消息（发送时没打字）的快照没有占位符，直接放回会在下一次输入时被清掉。
       const seeded = withImageTokens(text, images)
       setDraft(seeded.text)
       setPendingImages(seeded.images)
+      setPendingFiles(files)
       return
     }
     // 两批图各自从 1 编号，先错开槽位再重排，否则后一批会被当成重复吃掉。
     const merged = mergeDraftWithSnapshot(text, images, latestDraft, latestImages)
+    const seen = new Set(files.map((file) => file.path))
+    const mergedFiles = [...files, ...latestFiles.filter((file) => !seen.has(file.path))]
     setDraft(merged.text)
     setPendingImages(merged.images)
+    setPendingFiles(mergedFiles)
     setWarn('上一条未发出，内容已放回输入框顶部')
   }
 
@@ -788,7 +818,9 @@ export default function ChatPanel() {
       id,
       goal,
       confirmedStepIds,
-      permissionMode: boundAssistant?.permissionMode ?? 'smart'
+      permissionMode: boundAssistant?.permissionMode ?? 'smart',
+      // 会话绑定了本地目录时，Agent 的 read_text_file 收在该目录内。
+      ...(activeConversation?.workspaceId ? { workspaceId: activeConversation.workspaceId } : {})
     })
     if (!result.ok) {
       setPlanRun({ id, plan: null, status: 'failed', sessionId: activeId })
@@ -1805,7 +1837,8 @@ export default function ChatPanel() {
                       : {}),
                     memory: {
                       agentId: boundAssistant?.id ?? null,
-                      workspaceId: null,
+                      // Phase 1：记忆作用域跟随会话真实挂载的工作区，不再写死 null。
+                      workspaceId: activeConversation?.workspaceId ?? null,
                       sessionId: activeId,
                       agentName: boundAssistant?.name ?? 'PointStudio',
                       onChanged: () => setMemoryTick((value) => value + 1)
@@ -1829,7 +1862,8 @@ export default function ChatPanel() {
                         modelLabel: message.modelId ?? null
                       }
                     })(),
-                    images: message.images ?? []
+                    images: message.images ?? [],
+                    attachedFiles: message.attachedFiles ?? []
                   }}
                 />
               ))}
@@ -1887,7 +1921,10 @@ export default function ChatPanel() {
           props={{
           draft,
           busy,
-          canSend: !busy && (draft.trim() !== '' || pendingImages.length > 0) && activeId !== null,
+          canSend:
+            !busy &&
+            (draft.trim() !== '' || pendingImages.length > 0 || pendingFiles.length > 0) &&
+            activeId !== null,
           model: autoRoute ? AUTO_ROUTE_MODEL : defaultModelValue,
           models: modelSelectOptions(
             provider?.providerId ?? null,
@@ -1900,6 +1937,8 @@ export default function ChatPanel() {
           onDraftChange: setDraft,
           images: pendingImages,
           onImagesChange: setPendingImages,
+          localFiles: pendingFiles,
+          onLocalFilesChange: setPendingFiles,
           onModelChange: (next: string) => {
             if (next === AUTO_ROUTE_MODEL) {
               // 协同路由是策略不是模型：不落库，只影响这一轮怎么走
@@ -2149,7 +2188,14 @@ export default function ChatPanel() {
           <div className="drawer-mask" onClick={closeDrawer} />
           <div className="drawer" role="dialog" aria-modal="true">
             {drawer === 'settings' ? <SettingsPanel onClose={closeDrawer} /> : null}
-            {drawer === 'workspace' ? <WorkspacePanel onClose={closeDrawer} /> : null}
+            {drawer === 'workspace' ? (
+              <WorkspacePanel
+                onClose={closeDrawer}
+                conversationId={activeId}
+                boundWorkspaceId={activeConversation?.workspaceId ?? null}
+                onBound={() => void reloadConversations()}
+              />
+            ) : null}
             {drawer === 'plan' ? (
               planRun?.plan ? (
                 <PlanPanel

@@ -31,6 +31,7 @@ export type ToolResult =
 export type ToolErrorCode =
   | 'E_TOOL_NOT_FOUND'
   | 'E_TOOL_BAD_ARGS'
+  | 'E_TOOL_BLOCKED'
   | 'E_TOOL_FAILED'
   | 'E_TOOL_TIMEOUT'
 

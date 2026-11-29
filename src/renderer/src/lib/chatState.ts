@@ -6,7 +6,12 @@
 //
 // 约定：所有函数**返回新数组**，不修改入参——React 靠引用变化判断是否重渲染。
 
-import type { RouteDecisionDto, HandoffEnvelopeDto, MessageImageDto } from '../../../shared/types/ipc.ts'
+import type {
+  AttachedFileRefDto,
+  RouteDecisionDto,
+  HandoffEnvelopeDto,
+  MessageImageDto
+} from '../../../shared/types/ipc.ts'
 
 export type UiMessageStatus = 'complete' | 'error' | 'streaming'
 
@@ -31,6 +36,8 @@ export interface UiMessage {
   modelId?: string
   /** 附图元数据（用户提问才有）。 */
   images?: MessageImageDto[]
+  /** 本地文件引用（用户提问才有）。 */
+  attachedFiles?: AttachedFileRefDto[]
 }
 
 /**
@@ -46,11 +53,14 @@ export function startTurn(
     route?: RouteDecisionDto | null
     /** 本轮附图：乐观气泡立即显示缩略图，避免流式期间闪一下。 */
     images?: MessageImageDto[]
+    /** 本轮附带的本地文件引用（传路径与大小即可，内容不进历史）。 */
+    attachedFiles?: AttachedFileRefDto[]
     /** 这一轮真正的作者：填当前值不违反「不改写历史」——流式这一刻它就是作者。 */
     attribution?: { assistantId?: string; providerId?: string; modelId?: string }
   }
 ): UiMessage[] {
   const images = input.images ?? []
+  const attachedFiles = input.attachedFiles ?? []
   const attribution = input.attribution ?? {}
   return [
     ...messages,
@@ -59,7 +69,8 @@ export function startTurn(
       role: 'user',
       content: input.text,
       status: 'complete',
-      ...(images.length > 0 ? { images } : {})
+      ...(images.length > 0 ? { images } : {}),
+      ...(attachedFiles.length > 0 ? { attachedFiles } : {})
     },
     {
       id: input.requestId,
@@ -146,6 +157,7 @@ export function storedToUiMessages(
     modelId?: string
     route?: RouteDecisionDto | null
     images?: MessageImageDto[]
+    attachedFiles?: AttachedFileRefDto[]
   }>
 ): UiMessage[] {
   return stored.map((message) => ({
@@ -161,6 +173,9 @@ export function storedToUiMessages(
     ...(message.providerId ? { providerId: message.providerId } : {}),
     ...(message.modelId ? { modelId: message.modelId } : {}),
     ...(message.images && message.images.length > 0 ? { images: message.images } : {}),
+    ...(message.attachedFiles && message.attachedFiles.length > 0
+      ? { attachedFiles: message.attachedFiles }
+      : {}),
     route: message.route ?? null
   }))
 }

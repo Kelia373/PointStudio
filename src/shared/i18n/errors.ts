@@ -18,6 +18,16 @@ export const ERROR_MESSAGES: Record<string, string> = {
   E_IMAGE_UNREADABLE: '读取不到图片文件，可能已被删除，请重新添加',
   E_TOO_MANY_IMAGES: '一条消息最多 6 张图片',
   E_BAD_IMAGE: '图片信息不完整，请重新添加',
+  E_BAD_PATH: '路径不合法：需要绝对路径，且不能包含 ..',
+  E_PATH_BLOCKED: '这个位置存放的是密钥或环境配置文件，出于安全不读取',
+  E_PATH_NOT_FOUND: '路径不存在，可能已被移动或删除',
+  E_NOT_A_DIRECTORY: '选中的不是文件夹',
+  E_NOT_A_FILE: '选中的不是文件',
+  E_WORKSPACE_EXISTS: '这个文件夹已经挂载过了',
+  E_BINARY_FILE: '这是二进制文件，只能附加文本文件',
+  E_FILE_UNREADABLE: '读取不到文件内容，可能没有权限',
+  E_TOO_MANY_FILES: '一条消息最多附带 6 个本地文件',
+  E_FILES_TOO_LARGE: '附带的文件总共超过 200 KB，请逐个发送或先精简',
   E_VISION_UNSUPPORTED:
     '当前模型不支持识图，请在右侧 Agent 设置中切换支持视觉的模型（如 kimi-k2.5 / GPT-4o / Claude / Gemini / Qwen-VL）',
 
@@ -52,6 +62,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   // 工作区与文件
   E_PATH_UNSAFE: '路径不合法，只能使用工作区内的相对路径',
   E_FILE_EMPTY: '文件是空的，没有可导入的内容',
+  // 仅用于「导入到私有目录」的旧路径；本地直读遇到大文件是截断 + 标注，
+  // 单轮附带总量超预算用 E_FILES_TOO_LARGE。
   E_FILE_TOO_LARGE: '文件太大了，超过了单文件上限',
   E_FILE_EXISTS: '同名文件已存在，先删掉旧的再导入',
   E_SOURCE_UNREADABLE: '读不到源文件，可能已被移动或没有权限',

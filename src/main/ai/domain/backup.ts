@@ -5,6 +5,7 @@
 import type { Assistant } from './assistant.ts'
 import { DEFAULT_ASSISTANT_ID } from './assistant.ts'
 import type { Conversation, Message } from './conversation.ts'
+import type { WorkspaceMount } from './workspaceMount.ts'
 
 export const BACKUP_VERSION = 1
 
@@ -12,11 +13,15 @@ export interface BackupPayload {
   conversations: Conversation[]
   messages: Message[]
   assistants: Assistant[]
+  /** Phase 1 起：目录挂载登记。旧备份没有这个字段，读取时默认空数组。 */
+  workspaces?: WorkspaceMount[]
 }
 
 export interface BackupDocument extends BackupPayload {
   version: number
   exportedAt: string
+  /** 解析出口一律给数组（旧备份缺省填空数组）。 */
+  workspaces: WorkspaceMount[]
 }
 
 export type Validation<T> = { ok: true; value: T } | { ok: false; errors: string[] }
@@ -27,7 +32,8 @@ export function createBackup(payload: BackupPayload, context: { now: string }): 
     exportedAt: context.now,
     conversations: payload.conversations,
     messages: payload.messages,
-    assistants: payload.assistants
+    assistants: payload.assistants,
+    workspaces: payload.workspaces ?? []
   }
 }
 
@@ -58,6 +64,22 @@ function normalizeConversation(value: Conversation): Conversation {
     return value
   }
   return { ...value, assistantId: DEFAULT_ASSISTANT_ID }
+}
+
+/** 目录挂载登记的形状校验：字段全是纯 JSON，缺一个就当脏数据拒收。 */
+function isWorkspaceMount(value: unknown): value is WorkspaceMount {
+  if (!isObject(value)) {
+    return false
+  }
+  return (
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    typeof value.rootPath === 'string' &&
+    Array.isArray(value.ignoreGlobs) &&
+    (value.ignoreGlobs as unknown[]).every((item) => typeof item === 'string') &&
+    typeof value.createdAt === 'string' &&
+    typeof value.updatedAt === 'string'
+  )
 }
 
 function isMessage(value: unknown): value is Message {
@@ -133,6 +155,13 @@ export function parseBackup(text: string): Validation<BackupDocument> {
     return { ok: false, errors: ['E_BACKUP_SHAPE'] }
   }
 
+  // 旧备份没有 workspaces：缺省即空数组，向后 100% 兼容。
+  const rawWorkspaces = parsed.workspaces === undefined ? [] : parsed.workspaces
+  if (!Array.isArray(rawWorkspaces) || !rawWorkspaces.every(isWorkspaceMount)) {
+    return { ok: false, errors: ['E_BACKUP_SHAPE'] }
+  }
+  const workspaces = rawWorkspaces as WorkspaceMount[]
+
   if (
     !conversations.every(isConversation) ||
     !messages.every(isMessage) ||
@@ -148,7 +177,8 @@ export function parseBackup(text: string): Validation<BackupDocument> {
       exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : '',
       conversations: conversations.map(normalizeConversation),
       messages,
-      assistants
+      assistants,
+      workspaces
     }
   }
 }

@@ -48,6 +48,9 @@ function toMessageDto(message: Message): MessageDto {
     ...(message.references ? { references: message.references } : {}),
     ...(message.reasoning ? { reasoning: message.reasoning } : {}),
     ...(typeof message.reasoningMs === 'number' ? { reasoningMs: message.reasoningMs } : {}),
+    ...(message.attachedFiles && message.attachedFiles.length > 0
+      ? { attachedFiles: message.attachedFiles }
+      : {}),
     ...(typeof message.assistantId === 'string' ? { assistantId: message.assistantId } : {}),
     ...(typeof message.providerId === 'string' ? { providerId: message.providerId } : {}),
     ...(typeof message.modelId === 'string' ? { modelId: message.modelId } : {}),
@@ -148,6 +151,22 @@ export function registerConversationIpc(options: ConversationIpcOptions): void {
         return { ok: false, code: 'E_BAD_INPUT' }
       }
       const result = await service.setAssistant(id, assistantId)
+      return result.ok
+        ? { ok: true, value: toConversationDto(result.value) }
+        : { ok: false, code: result.errors[0] ?? 'E_UNKNOWN' }
+    }
+  )
+
+  ipcMain.handle(
+    CONVERSATION_CHANNELS.setWorkspace,
+    async (_event, id: unknown, workspaceId: unknown): Promise<IpcResult<ConversationDto>> => {
+      if (typeof id !== 'string' || !isUuid(id)) {
+        return { ok: false, code: 'E_BAD_INPUT' }
+      }
+      if (workspaceId !== null && (typeof workspaceId !== 'string' || !isUuid(workspaceId))) {
+        return { ok: false, code: 'E_BAD_INPUT' }
+      }
+      const result = await service.setWorkspace(id, workspaceId)
       return result.ok
         ? { ok: true, value: toConversationDto(result.value) }
         : { ok: false, code: result.errors[0] ?? 'E_UNKNOWN' }

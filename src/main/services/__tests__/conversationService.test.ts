@@ -435,3 +435,60 @@ test('读出口兜底：历史文件里的 assistantId: null 在内存层补成�
     assert.equal((await restarted.get('c-legacy'))?.assistantId, DEFAULT_ASSISTANT_ID)
   })
 })
+
+test('工作区绑定：setWorkspace 写入 / 解绑，clearWorkspace 批量解绑且不动 updatedAt', async () => {
+  await withService(async ({ service }) => {
+    const created = await service.create({ title: 'A' })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+
+    const bound = await service.setWorkspace(created.value.id, 'w-1')
+    assert.equal(bound.ok, true)
+    if (bound.ok) {
+      assert.equal(bound.value.workspaceId, 'w-1')
+    }
+
+    const updatedAt = (await service.get(created.value.id))?.updatedAt
+    const cleared = await service.clearWorkspace('w-1')
+    assert.equal(cleared, 1)
+    const after = await service.get(created.value.id)
+    assert.equal(after?.workspaceId, null)
+    assert.equal(after?.updatedAt, updatedAt, '解绑不该改动排序时间')
+  })
+})
+
+test('本地文件引用：随用户消息落库并原样读回，超过 6 个拒绝', async () => {
+  await withService(async ({ service }) => {
+    const created = await service.create({})
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+
+    const file = { path: '/tmp/a.md', name: 'a.md', sizeBytes: 12, truncated: false }
+    const saved = await service.appendMessage(created.value.id, {
+      role: 'user',
+      content: '看看这个',
+      attachedFiles: [file]
+    })
+    assert.equal(saved.ok, true)
+    if (saved.ok) {
+      assert.deepEqual(saved.value.attachedFiles, [file])
+    }
+    const listed = await service.listMessages(created.value.id)
+    assert.deepEqual(listed[0].attachedFiles, [file])
+
+    const tooMany = await service.appendMessage(created.value.id, {
+      role: 'user',
+      content: 'x',
+      attachedFiles: Array.from({ length: 7 }, (_item, index) => ({
+        path: `/tmp/${index}.md`,
+        name: `${index}.md`,
+        sizeBytes: 1,
+        truncated: false
+      }))
+    })
+    assert.equal(tooMany.ok, false)
+    if (!tooMany.ok) {
+      assert.deepEqual(tooMany.errors, ['E_TOO_MANY_FILES'])
+    }
+  })
+})

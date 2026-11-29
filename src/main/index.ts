@@ -1,7 +1,7 @@
 import { app, BrowserWindow, Menu, nativeImage, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, open, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { DeepSeekProvider } from './ai/providers/deepseek.ts'
@@ -30,6 +30,10 @@ import { registerBackupIpc } from './ipc/backup.ts'
 import { registerAttachmentsIpc } from './ipc/attachments.ts'
 import { AttachmentService } from './services/attachmentService.ts'
 import { collectReferencedImageIds } from './services/attachmentRetention.ts'
+import { WorkspaceMountService } from './services/workspaceMountService.ts'
+import { LocalFileReadService } from './services/localFileReadService.ts'
+import { registerWorkspaceMountIpc } from './ipc/workspaceMount.ts'
+import type { WorkspaceMount } from './ai/domain/workspaceMount.ts'
 import { registerMcpIpc } from './ipc/mcp.ts'
 import { registerClipboardIpc } from './ipc/clipboard.ts'
 import { McpConnections } from './services/mcpConnections.ts'
@@ -170,6 +174,8 @@ interface Services {
   importer: WorkspaceImportService
   workspaceRoot: string
   backup: BackupService
+  workspaceMounts: WorkspaceMountService
+  localFiles: LocalFileReadService
 }
 
 /** 数据落在 userData 目录：不进仓库，也不需要用户选路径。 */
@@ -202,11 +208,15 @@ function buildServices(): Services {
   const messageStore = new JsonFileStore<Message>(paths.messages, { immediate: false })
   const assistantStore = new JsonFileStore<Assistant>(paths.assistants, { immediate: false })
   const ledgerStore = new JsonFileStore<UsageLedgerRecord>(paths.usageLedger, { immediate: false })
+  const workspaceMountStore = new JsonFileStore<WorkspaceMount>(paths.workspacesIndex, {
+    immediate: false
+  })
   storesToFlush.push(
     () => conversationStore.flush(),
     () => messageStore.flush(),
     () => assistantStore.flush(),
-    () => ledgerStore.flush()
+    () => ledgerStore.flush(),
+    () => workspaceMountStore.flush()
   )
 
   const settings = new ProviderSettingsService(
@@ -236,11 +246,65 @@ function buildServices(): Services {
     }
   )
 
+  const conversationsService = new ConversationService(conversationStore, messageStore, deps)
+  const workspaceMounts = new WorkspaceMountService(workspaceMountStore, {
+    newId: () => randomUUID(),
+    now: () => new Date().toISOString(),
+    statKind: async (absolutePath) => {
+      try {
+        const info = await stat(absolutePath)
+        return info.isDirectory() ? 'dir' : info.isFile() ? 'file' : 'missing'
+      } catch {
+        return 'missing'
+      }
+    },
+    clearConversations: (workspaceId) =>
+      conversationsService.clearWorkspace(workspaceId).then(() => undefined)
+  })
+  const localFiles = new LocalFileReadService({
+    stat: async (absolutePath) => {
+      try {
+        const info = await stat(absolutePath)
+        return {
+          kind: info.isDirectory() ? 'dir' : info.isFile() ? 'file' : 'missing',
+          sizeBytes: info.size
+        }
+      } catch {
+        return { kind: 'missing', sizeBytes: 0 }
+      }
+    },
+    readFile: (absolutePath) => readFile(absolutePath),
+    readHead: async (absolutePath, limitBytes) => {
+      const handle = await open(absolutePath, 'r')
+      try {
+        const buffer = Buffer.alloc(limitBytes)
+        const { bytesRead } = await handle.read(buffer, 0, limitBytes, 0)
+        return buffer.subarray(0, bytesRead)
+      } finally {
+        await handle.close()
+      }
+    },
+    readdir: async (absolutePath) => {
+      const entries = await readdir(absolutePath, { withFileTypes: true })
+      return entries.map((entry) => ({
+        name: entry.name,
+        kind: entry.isDirectory() ? ('dir' as const) : ('file' as const)
+      }))
+    },
+    realpath: (absolutePath) => realpath(absolutePath)
+  })
+
   return {
-    backup: new BackupService(conversationStore, messageStore, assistantStore, {
-      now: () => new Date().toISOString()
-    }),
-    conversations: new ConversationService(conversationStore, messageStore, deps),
+    backup: new BackupService(
+      conversationStore,
+      messageStore,
+      assistantStore,
+      { now: () => new Date().toISOString() },
+      workspaceMountStore
+    ),
+    conversations: conversationsService,
+    workspaceMounts,
+    localFiles,
     assistants: new AssistantService(assistantStore, deps),
     settings,
     accounts,
@@ -359,6 +423,7 @@ void app.whenReady().then(async () => {
     readStoredFile: (relativePath) => readFile(join(services.workspaceRoot, relativePath), 'utf8')
   })
   registerBackupIpc({ backup: services.backup })
+  registerWorkspaceMountIpc({ mounts: services.workspaceMounts, files: services.localFiles })
   registerAttachmentsIpc({ attachments })
   // 启动时清一次孤儿附件：选中即落盘、放弃发送/删缩略图都会留下文件，
   // 只在删会话时回收会越积越多。
@@ -374,7 +439,12 @@ void app.whenReady().then(async () => {
   })) {
     tools.register(tool)
   }
-  registerAgentIpc({ engine, tools })
+  registerAgentIpc({
+    engine,
+    tools,
+    mounts: services.workspaceMounts,
+    files: services.localFiles
+  })
 
   // 外部 MCP 服务：接入的工具进同一个注册表，Agent 因而能直接调用。
   const mcpConnections = new McpConnections(tools)
@@ -414,6 +484,8 @@ void app.whenReady().then(async () => {
       const read = await attachments.readBase64(id)
       return read.ok ? read.value : null
     },
+    // Phase 1：附带本地文件（零拷贝直读；敏感路径/二进制/超大都在服务层拦）。
+    readLocalFile: (absolutePath) => services.localFiles.readTextFile(absolutePath),
     // 真实用量落本地账本（按服务商 + 助手聚合，供「设置 → 用量」展示）。
     onUsageRecorded: async (record) => {
       await services.ledger.record(record)

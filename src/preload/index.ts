@@ -61,7 +61,14 @@ import {
   ATTACHMENT_CHANNELS,
   type AttachmentsBridge,
   type MessageImageDto,
-  type SaveAttachmentRequest
+  type SaveAttachmentRequest,
+  WORKSPACE_MOUNT_CHANNELS,
+  LOCAL_FILE_CHANNELS,
+  type WorkspaceMountsBridge,
+  type WorkspaceMountDto,
+  type WorkspaceTreeEntryDto,
+  type LocalFilesBridge,
+  type LocalFileReadDto
 } from '../shared/types/ipc.ts'
 
 type Unsubscribe = () => void
@@ -111,6 +118,12 @@ const conversations: ConversationBridge = {
       CONVERSATION_CHANNELS.setAssistant,
       id,
       assistantId
+    ) as Promise<IpcResult<ConversationDto>>,
+  setWorkspace: (id: string, workspaceId: string | null): Promise<IpcResult<ConversationDto>> =>
+    ipcRenderer.invoke(
+      CONVERSATION_CHANNELS.setWorkspace,
+      id,
+      workspaceId
     ) as Promise<IpcResult<ConversationDto>>,
   setModel: (
     id: string,
@@ -207,6 +220,41 @@ const workspace: WorkspaceBridge = {
     >
 }
 
+const workspaceMounts: WorkspaceMountsBridge = {
+  list: (): Promise<WorkspaceMountDto[]> =>
+    ipcRenderer.invoke(WORKSPACE_MOUNT_CHANNELS.list) as Promise<WorkspaceMountDto[]>,
+  pickAndMount: (): Promise<IpcResult<WorkspaceMountDto>> =>
+    ipcRenderer.invoke(WORKSPACE_MOUNT_CHANNELS.pickAndMount) as Promise<
+      IpcResult<WorkspaceMountDto>
+    >,
+  mount: (request: { rootPath: string; name?: string }): Promise<IpcResult<WorkspaceMountDto>> =>
+    ipcRenderer.invoke(WORKSPACE_MOUNT_CHANNELS.mount, request) as Promise<
+      IpcResult<WorkspaceMountDto>
+    >,
+  rename: (id: string, name: string): Promise<IpcResult<WorkspaceMountDto>> =>
+    ipcRenderer.invoke(WORKSPACE_MOUNT_CHANNELS.rename, id, name) as Promise<
+      IpcResult<WorkspaceMountDto>
+    >,
+  unmount: (id: string): Promise<IpcResult<true>> =>
+    ipcRenderer.invoke(WORKSPACE_MOUNT_CHANNELS.unmount, id) as Promise<IpcResult<true>>,
+  listTree: (
+    id: string,
+    relativeDir?: string
+  ): Promise<IpcResult<WorkspaceTreeEntryDto[]>> =>
+    ipcRenderer.invoke(WORKSPACE_MOUNT_CHANNELS.listTree, id, relativeDir) as Promise<
+      IpcResult<WorkspaceTreeEntryDto[]>
+    >
+}
+
+const localFiles: LocalFilesBridge = {
+  pick: (): Promise<IpcResult<LocalFileReadDto>> =>
+    ipcRenderer.invoke(LOCAL_FILE_CHANNELS.pick) as Promise<IpcResult<LocalFileReadDto>>,
+  read: (absolutePath: string): Promise<IpcResult<LocalFileReadDto>> =>
+    ipcRenderer.invoke(LOCAL_FILE_CHANNELS.read, absolutePath) as Promise<
+      IpcResult<LocalFileReadDto>
+    >
+}
+
 const agent: AgentBridge = {
   run: (request: AgentRunRequest): Promise<IpcResult<true>> =>
     ipcRenderer.invoke(AGENT_CHANNELS.run, request) as Promise<IpcResult<true>>,
@@ -261,7 +309,9 @@ const api: PointStudioApi = {
   backup,
   mcp,
   clipboard: clipboardBridge,
-  attachments
+  attachments,
+  workspaceMounts,
+  localFiles
 }
 
 contextBridge.exposeInMainWorld('pointstudio', api)
