@@ -62,6 +62,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   // 工作区与文件
   E_PATH_UNSAFE: '路径不合法，只能使用工作区内的相对路径',
   E_FILE_EMPTY: '文件是空的，没有可导入的内容',
+  // 仅用于「导入到私有目录」的旧路径；本地直读遇到大文件是截断 + 标注，
+  // 单轮附带总量超预算用 E_FILES_TOO_LARGE。
   E_FILE_TOO_LARGE: '文件太大了，超过了单文件上限',
   E_FILE_EXISTS: '同名文件已存在，先删掉旧的再导入',
   E_SOURCE_UNREADABLE: '读不到源文件，可能已被移动或没有权限',
