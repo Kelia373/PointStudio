@@ -109,3 +109,50 @@ class TestContractProof(unittest.TestCase):
         """内容层规则不变：删断言仍然要被 analyze_test_diff 看见。"""
         diff = ["-    assert x is None", "+    assert x == 'builtin'"]
         self.assertTrue(tdd_gate.analyze_test_diff(diff))
+
+
+class TestCommitProblems(unittest.TestCase):
+    """提交级检查（CI --range 的纯函数核心）：规则与暂存区检查一致。"""
+
+    def test_mixed_commit_is_rejected_even_with_contract(self):
+        problems = tdd_gate.commit_problems(
+            "feat: 改实现\n\nTDD-Contract: 契约变了\n",
+            {"src/a.ts": "M", "src/__tests__/a.test.ts": "M"},
+            {
+                "src/a.ts": ["+const a = 1"],
+                "src/__tests__/a.test.ts": ["-    assert x === null", "+    assert x === 'builtin'"],
+            },
+        )
+        self.assertTrue(any("既改源码又改旧断言" in p for p in problems), problems)
+
+    def test_pure_test_commit_needs_contract(self):
+        problems = tdd_gate.commit_problems(
+            "test: 同步旧断言\n",
+            {"src/__tests__/a.test.ts": "M"},
+            {"src/__tests__/a.test.ts": ["-    assert x === null", "+    assert x === 'builtin'"]},
+        )
+        self.assertTrue(any("TDD-Contract" in p for p in problems), problems)
+
+    def test_pure_test_commit_with_contract_passes(self):
+        problems = tdd_gate.commit_problems(
+            "test: 同步旧断言\n\nTDD-Contract: assistantId 收紧为必填\n",
+            {"src/__tests__/a.test.ts": "M"},
+            {"src/__tests__/a.test.ts": ["-    assert x === null", "+    assert x === 'builtin'"]},
+        )
+        self.assertEqual(problems, [])
+
+    def test_new_test_file_needs_red_proof(self):
+        problems = tdd_gate.commit_problems(
+            "feat: 加解析器\n",
+            {"src/__tests__/parse.test.ts": "A"},
+            {"src/__tests__/parse.test.ts": ["+test('x', () => {})"]},
+        )
+        self.assertTrue(any("TDD-Red" in p for p in problems), problems)
+
+    def test_new_test_file_with_red_proof_passes(self):
+        problems = tdd_gate.commit_problems(
+            "feat: 加解析器\n\nTDD-Red: 实现前 3 个用例全红\n",
+            {"src/__tests__/parse.test.ts": "A"},
+            {"src/__tests__/parse.test.ts": ["+test('x', () => {})"]},
+        )
+        self.assertEqual(problems, [])

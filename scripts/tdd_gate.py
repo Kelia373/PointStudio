@@ -113,6 +113,44 @@ def missing_contract_proof(commit_msg: str) -> bool:
     return not CONTRACT_TRAILER.search(commit_msg or "")
 
 
+def commit_problems(message: str, changes: dict, diffs: dict) -> list:
+    """单个提交的内容检查（纯函数，供 --range 与单测使用）。
+
+    changes: {path: 'A'|'M'|'D'}；diffs: {path: diff 行列表}。
+    规则与 check()/check_message() 一致，只是作用域从「暂存区」换成「一个提交」。
+    """
+    problems = []
+    assertion_files = []
+    for path, status in changes.items():
+        if not is_test(path) or status == "D" or _norm(path) == GATE_TEST_PATH:
+            continue
+        for p in analyze_test_diff(diffs.get(path, [])):
+            if "删改了" in p:
+                assertion_files.append(f"{path}: {p}")
+            else:
+                problems.append(f"{path}: {p}")
+
+    srcs = [p for p, s in changes.items() if not is_test(p) and s != "D" and is_code(p)]
+    for path in srcs:
+        for p in analyze_src_diff(diffs.get(path, [])):
+            problems.append(f"{path}: {p}")
+
+    if assertion_files:
+        if srcs:
+            problems.extend(assertion_files)
+            problems.append("同一笔提交既改源码又改旧断言——请拆成两次提交")
+        elif missing_contract_proof(message):
+            problems.extend(assertion_files)
+            problems.append("缺少 TDD-Contract 说明（原断言为何因契约变更失效）")
+
+    new_tests = [p for p, s in changes.items() if is_test(p) and s == "A"]
+    if new_tests and missing_red_proof(message):
+        for path in new_tests:
+            problems.append(f"{path}: 新增测试文件缺少 TDD-Red 说明")
+
+    return problems
+
+
 # ---------------------------------------------------------------- git 交互
 def git(*args: str) -> str:
     try:
@@ -172,7 +210,7 @@ def check() -> int:
     if new_tests:
         print(f"[tdd-gate] 新增测试文件 {len(new_tests)} 个：{', '.join(new_tests)}")
         print("           提交信息必须包含 'TDD-Red: <说明>'，即你确实见过它失败。")
-        print("           commit-msg 钩子会校验；未安装钩子时 CI 仍然拦得住。")
+        print("           commit-msg 钩子会校验；CI 会对 PR 的提交范围跑 --range，绕过钩子也拦得住。")
 
     if assertion_changes:
         if srcs:
@@ -258,6 +296,46 @@ def check_message(msg_file: str) -> int:
     return 0
 
 
+def check_range(rev_range: str) -> int:
+    """对一段提交范围逐条跑提交级检查（CI 用；钩子可被 --no-verify 绕过）。"""
+    shas = git("rev-list", "--reverse", rev_range).split()
+    if not shas:
+        print(f"[tdd-gate] 范围 {rev_range} 没有提交，跳过")
+        return 0
+
+    failures = 0
+    for sha in shas:
+        message = git("log", "-1", "--format=%B", sha)
+        if message.lstrip().startswith("Merge "):
+            continue
+        changes = {}
+        for line in git("show", "--format=", "--name-status", "-M", sha).splitlines():
+            parts = line.split("\t")
+            if len(parts) < 2:
+                continue
+            status, path = parts[0].strip()[:1], parts[-1].strip()
+            changes[path] = "A" if status == "R" else status
+        if not changes:
+            continue
+        diffs = {
+            path: git("show", "--format=", "--unified=0", sha, "--", path).splitlines()
+            for path in changes
+        }
+        problems = commit_problems(message, changes, diffs)
+        if problems:
+            failures += 1
+            subject = message.splitlines()[0] if message else sha
+            print(f"\n[tdd-gate] {sha[:9]} {subject}")
+            for p in problems:
+                print("  - " + p)
+
+    if failures:
+        print(f"\n[tdd-gate] 范围 {rev_range} 内有 {failures} 个提交未通过检查")
+        return 2
+    print(f"[tdd-gate] 提交范围检查通过（{len(shas)} 个提交）")
+    return 0
+
+
 def run_tests() -> int:
     if not os.path.isdir("tests"):
         print("[tdd-gate] 没有 tests/ 目录，跳过测试")
@@ -279,10 +357,13 @@ def main() -> int:
     ap.add_argument("--msg", metavar="FILE", help="检查提交信息文件")
     ap.add_argument("--test", action="store_true", help="运行测试")
     ap.add_argument("--all", action="store_true", help="内容检查 + 测试")
+    ap.add_argument("--range", metavar="REV", help="逐提交检查一段范围（CI 用，如 base..HEAD）")
     args = ap.parse_args()
 
     if args.msg:
         return check_message(args.msg)
+    if args.range:
+        return check_range(args.range)
     if args.all:
         return check() or run_tests()
     if args.check:

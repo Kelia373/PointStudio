@@ -56,6 +56,17 @@ export interface AppendMessageInput {
 
 export const MAX_IMAGES_PER_MESSAGE = 6
 
+/**
+ * 读出口兜底：历史文件里可能还留着 `assistantId: null`（旧契约），
+ * 内存层统一补成默认助手，避免 `null` 混进 `assistantId: string` 的类型假设。
+ */
+function withAssistant(item: Conversation): Conversation {
+  if (typeof item.assistantId === 'string' && item.assistantId !== '') {
+    return item
+  }
+  return { ...item, assistantId: DEFAULT_ASSISTANT_ID }
+}
+
 export class ConversationService {
   private readonly conversations: JsonFileStore<Conversation>
   private readonly messages: JsonFileStore<Message>
@@ -74,12 +85,15 @@ export class ConversationService {
   /** 按最近活动倒序——界面左栏的顺序就是它。 */
   async list(): Promise<Conversation[]> {
     const items = await this.conversations.readAll()
-    return [...items].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    return [...items]
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .map(withAssistant)
   }
 
   async get(id: string): Promise<Conversation | null> {
     const items = await this.conversations.readAll()
-    return items.find((item) => item.id === id) ?? null
+    const found = items.find((item) => item.id === id)
+    return found === undefined ? null : withAssistant(found)
   }
 
   async create(input: CreateConversationInput = {}): Promise<ServiceResult<Conversation>> {
@@ -145,6 +159,10 @@ export class ConversationService {
   }
 
   /** 绑定（或解绑）助手。assistantId 为 null 表示退回裸对话。 */
+  /**
+   * 换绑助手。传 `null` 或空串不是「解绑成裸对话」，而是**回退到默认助手**；
+   * 归属真正变化时清掉主聊天标记，避免悬挂。
+   */
   async setAssistant(id: string, assistantId: string | null): Promise<ServiceResult<Conversation>> {
     const items = await this.conversations.readAll()
     const index = items.findIndex((item) => item.id === id)
