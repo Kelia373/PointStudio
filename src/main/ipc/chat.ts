@@ -50,7 +50,8 @@ function toChatErrorCode(
       'E_PATH_NOT_FOUND',
       'E_NOT_A_FILE',
       'E_BINARY_FILE',
-      'E_FILE_UNREADABLE'
+      'E_FILE_UNREADABLE',
+      'E_FILES_TOO_LARGE'
     ]
     if (passthrough.includes(error.message)) {
       return error.message as ReturnType<typeof toChatErrorCode>

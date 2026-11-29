@@ -32,6 +32,13 @@ function memoryFs(entries: Record<string, Entry>): LocalFs {
       }
       return Buffer.from(entry.content, 'utf8')
     },
+    readHead: async (path, limitBytes) => {
+      const entry = find(path)
+      if (entry?.content === undefined) {
+        throw new Error('E_FILE_UNREADABLE')
+      }
+      return Buffer.from(entry.content, 'utf8').subarray(0, limitBytes)
+    },
     readdir: async (path) => {
       const entry = find(path)
       if (entry?.children === undefined) {

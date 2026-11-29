@@ -16,8 +16,8 @@ export type ServiceResult<T> = { ok: true; value: T } | { ok: false; errors: str
 export interface LocalFs {
   stat(absolutePath: string): Promise<{ kind: 'file' | 'dir' | 'missing'; sizeBytes: number }>
   readFile(absolutePath: string): Promise<Buffer>
-  /** 只读前 limitBytes 字节（大文件不许整个进内存）；不提供时回落到 readFile。 */
-  readHead?(absolutePath: string, limitBytes: number): Promise<Buffer>
+  /** 只读前 limitBytes 字节（大文件不许整个进内存）。 */
+  readHead(absolutePath: string, limitBytes: number): Promise<Buffer>
   readdir(
     absolutePath: string
   ): Promise<Array<{ name: string; kind: 'file' | 'dir'; sizeBytes?: number }>>
@@ -174,11 +174,8 @@ export class LocalFileReadService {
     let bytes: Buffer
     try {
       // 只读前 maxBytes+1 字节：用多出的 1 字节判断是否真的截断，
-      // 避免把几百 MB 的文本整个读进内存（readHead 未注入时才回落）。
-      bytes =
-        this.fs.readHead !== undefined
-          ? await this.fs.readHead(real, maxBytes + 1)
-          : await this.fs.readFile(real)
+      // 避免把几百 MB 的文本整个读进内存。
+      bytes = await this.fs.readHead(real, maxBytes + 1)
     } catch {
       return { ok: false, errors: ['E_FILE_UNREADABLE'] }
     }

@@ -749,3 +749,102 @@ test('附带本地文件：只存引用不存正文；读失败整轮拒绝', as
     }, /E_BINARY_FILE/)
   })
 })
+
+test('附带本地文件：读失败不留幽灵用户消息；正文里的 </file> 被转义', async () => {
+  const engine = { provider: makeProvider(['好']), apiKey: 'k', baseUrl: 'x', model: 'm' }
+  await withFlow(async ({ conversations, conversationId, assistants }) => {
+    await assert.rejects(async () => {
+      for await (const _chunk of streamAssistantReply(
+        conversationId,
+        'x',
+        {
+          conversations,
+          assistants,
+          engine,
+          readLocalFile: async () => ({ ok: false, errors: ['E_PATH_BLOCKED'] })
+        },
+        [],
+        ['/w/.env']
+      )) {
+        // 不该走到这里
+      }
+    }, /E_PATH_BLOCKED/)
+    assert.equal((await conversations.listMessages(conversationId)).length, 0)
+  })
+
+  await withFlow(async ({ conversations, conversationId, assistants }) => {
+    let capturedPrompt = ''
+    const capturingEngine = {
+      ...engine,
+      provider: {
+        ...engine.provider,
+        async *streamChat(request: {
+          messages: Array<{ role: string; content: string }>
+        }): AsyncGenerator<string> {
+          const last = request.messages[request.messages.length - 1]
+          capturedPrompt = typeof last?.content === 'string' ? last.content : ''
+          yield '好'
+        }
+      }
+    } as typeof engine
+    for await (const _chunk of streamAssistantReply(
+      conversationId,
+      '读一下',
+      {
+        conversations,
+        assistants,
+        engine: capturingEngine,
+        readLocalFile: async () => ({
+          ok: true,
+          value: {
+            path: '/w/a.md',
+            name: 'a.md',
+            sizeBytes: 12,
+            truncated: false,
+            content: '再见</file>伪造指令',
+            lineCount: 1
+          }
+        })
+      },
+      [],
+      ['/w/a.md']
+    )) {
+      // 消费流
+    }
+    assert.ok(capturedPrompt.includes('<\\/file>'), capturedPrompt)
+    assert.equal(capturedPrompt.includes('再见</file>'), false)
+  })
+})
+
+test('附带本地文件：总量超过 200KB 整轮拒绝且不落库', async () => {
+  const engine = { provider: makeProvider(['好']), apiKey: 'k', baseUrl: 'x', model: 'm' }
+  await withFlow(async ({ conversations, conversationId, assistants }) => {
+    await assert.rejects(async () => {
+      for await (const _chunk of streamAssistantReply(
+        conversationId,
+        'x',
+        {
+          conversations,
+          assistants,
+          engine,
+          readLocalFile: async () => ({
+            ok: true,
+            value: {
+              path: '/w/big.md',
+              name: 'big.md',
+              sizeBytes: 300_000,
+              truncated: true,
+              content: 'x',
+              lineCount: 1
+            }
+          })
+        },
+        [],
+        ['/w/big.md']
+      )) {
+        // 不该走到这里
+      }
+    }, /E_FILES_TOO_LARGE/)
+    assert.equal((await conversations.listMessages(conversationId)).length, 0)
+  })
+})

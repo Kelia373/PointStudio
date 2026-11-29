@@ -201,8 +201,10 @@ export async function* streamAssistantReply(
   }
 
   // 附带本地文件：只读引用、零拷贝；任何一个读失败都整轮拒绝，不静默吞掉。
+  const MAX_ATTACHED_BYTES = 200_000
   const attachedFiles: AttachedFileRefDto[] = []
   let filesContext = ''
+  let attachedBytes = 0
   if (localFilePaths.length > 0) {
     if (deps.readLocalFile === undefined) {
       throw new Error('E_FILE_UNREADABLE')
@@ -214,14 +216,21 @@ export async function* streamAssistantReply(
         throw new Error(result.errors[0] ?? 'E_FILE_UNREADABLE')
       }
       const file = result.value
+      attachedBytes += file.sizeBytes
+      if (attachedBytes > MAX_ATTACHED_BYTES) {
+        // 6 × 100KB 会直接炸上游上下文，先在本轮入口收住。
+        throw new Error('E_FILES_TOO_LARGE')
+      }
       attachedFiles.push({
         path: file.path,
         name: file.name,
         sizeBytes: file.sizeBytes,
         truncated: file.truncated
       })
+      // 内容里若出现 </file> 会把提示块提前闭合，甚至伪造后续指令：先转义。
+      const safeContent = file.content.replace(/<\/file>/gi, '<\\/file>')
       blocks.push(
-        `<file path="${file.path}"${file.truncated ? ' truncated="true"' : ''}>\n${file.content}\n</file>`
+        `<file path="${file.path}"${file.truncated ? ' truncated="true"' : ''}>\n${safeContent}\n</file>`
       )
     }
     filesContext = blocks.join('\n\n')

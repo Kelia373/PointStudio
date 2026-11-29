@@ -27,6 +27,7 @@ export type ChatErrorCode =
   | 'E_NOT_A_FILE'
   | 'E_BINARY_FILE'
   | 'E_FILE_UNREADABLE'
+  | 'E_FILES_TOO_LARGE'
 
 /**
  * `chat:send` 的请求。
