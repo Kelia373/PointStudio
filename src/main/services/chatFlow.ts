@@ -216,7 +216,9 @@ export async function* streamAssistantReply(
         throw new Error(result.errors[0] ?? 'E_FILE_UNREADABLE')
       }
       const file = result.value
-      attachedBytes += file.sizeBytes
+      // 按**实际注入**的字节计量，而不是磁盘原大小：readHead 已把超长内容截断，
+      // 否则「一个 5MB 日志截成 100KB」这条路径永远走不到。
+      attachedBytes += Buffer.byteLength(file.content, 'utf8')
       if (attachedBytes > MAX_ATTACHED_BYTES) {
         // 6 × 100KB 会直接炸上游上下文，先在本轮入口收住。
         throw new Error('E_FILES_TOO_LARGE')

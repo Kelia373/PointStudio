@@ -833,8 +833,8 @@ test('附带本地文件：总量超过 200KB 整轮拒绝且不落库', async (
               path: '/w/big.md',
               name: 'big.md',
               sizeBytes: 300_000,
-              truncated: true,
-              content: 'x',
+              truncated: false,
+              content: 'x'.repeat(200_001),
               lineCount: 1
             }
           })
@@ -846,5 +846,39 @@ test('附带本地文件：总量超过 200KB 整轮拒绝且不落库', async (
       }
     }, /E_FILES_TOO_LARGE/)
     assert.equal((await conversations.listMessages(conversationId)).length, 0)
+  })
+})
+
+test('附带本地文件：预算按实际注入内容计量，超长文件截断后可正常发送', async () => {
+  const engine = { provider: makeProvider(['好']), apiKey: 'k', baseUrl: 'x', model: 'm' }
+  await withFlow(async ({ conversations, conversationId, assistants }) => {
+    for await (const _chunk of streamAssistantReply(
+      conversationId,
+      '看日志',
+      {
+        conversations,
+        assistants,
+        engine,
+        readLocalFile: async () => ({
+          ok: true,
+          value: {
+            path: '/w/huge.log',
+            name: 'huge.log',
+            // 磁盘 5MB，但 readHead 已截到 100KB（content 只有 1000 字节）。
+            sizeBytes: 5_000_000,
+            truncated: true,
+            content: 'x'.repeat(1000),
+            lineCount: 1
+          }
+        })
+      },
+      [],
+      ['/w/huge.log']
+    )) {
+      // 消费流
+    }
+    const messages = await conversations.listMessages(conversationId)
+    assert.equal(messages.length, 2, '截断后的内容在预算内，应当正常发送并落库')
+    assert.equal(messages[0].attachedFiles?.[0]?.truncated, true)
   })
 })
