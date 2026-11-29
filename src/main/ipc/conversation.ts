@@ -57,10 +57,37 @@ function toMessageDto(message: Message): MessageDto {
 }
 
 
+/** 一次重发最多能带多少张图：与「一条消息最多 6 张」同量级，留余量防滥用。 */
+const MAX_KEEP_IMAGES = 32
+
+/**
+ * 校验「这一轮要保留的附图 id」。
+ * 返回 undefined = 没传；null = 传了但非法；Set = 合法集合。
+ */
+function keepImageIdsOf(value: unknown): Set<string> | null | undefined {
+  if (value === undefined) {
+    return undefined
+  }
+  if (!Array.isArray(value) || value.length > MAX_KEEP_IMAGES) {
+    return null
+  }
+  const ids = new Set<string>()
+  for (const item of value) {
+    if (typeof item !== 'string' || !isUuid(item)) {
+      return null
+    }
+    ids.add(item)
+  }
+  return ids
+}
+
 export interface ConversationIpcOptions {
   conversations: ConversationService
-  /** 删会话 / 删轮次 / 截断后回调：用于回收不再被引用的附图（可选）。 */
-  onMessagesChanged?: () => Promise<void>
+  /**
+   * 删会话 / 删轮次 / 截断后回调：用于回收不再被引用的附图（可选）。
+   * `keepImageIds`：这一轮马上要重发的图，回收时必须放过（截断 → 重发之间有窗口期）。
+   */
+  onMessagesChanged?: (keepImageIds?: ReadonlySet<string>) => Promise<void>
 }
 
 export function registerConversationIpc(options: ConversationIpcOptions): void {
@@ -196,7 +223,8 @@ export function registerConversationIpc(options: ConversationIpcOptions): void {
     async (
       _event,
       conversationId: unknown,
-      fromMessageId: unknown
+      fromMessageId: unknown,
+      keepImageIds?: unknown
     ): Promise<IpcResult<{ removed: number }>> => {
       if (
         typeof conversationId !== 'string' ||
@@ -206,9 +234,13 @@ export function registerConversationIpc(options: ConversationIpcOptions): void {
       ) {
         return { ok: false, code: 'E_BAD_INPUT' }
       }
+      const keepIds = keepImageIdsOf(keepImageIds)
+      if (keepIds === null) {
+        return { ok: false, code: 'E_BAD_INPUT' }
+      }
       const result = await truncateFrom(service, conversationId, fromMessageId)
       if (result.ok) {
-        await options.onMessagesChanged?.()
+        await options.onMessagesChanged?.(keepIds)
       }
       return result.ok
         ? { ok: true, value: result.value }

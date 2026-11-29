@@ -64,7 +64,11 @@ import {
   resolveConversationComposerPolicy,
   resolvePickerModelCapabilities
 } from '../lib/modelPicker'
-import { renumber, type PendingImage } from '../lib/imageTokens'
+import {
+  mergeDraftWithSnapshot,
+  pendingImagesFromDtos,
+  type PendingImage
+} from '../lib/imageTokens'
 import type { MessageImageDto } from '../../../shared/types/ipc.ts'
 import { AGENT_GROUPS_KEY, parseAgentGroups } from '../lib/agentGroups'
 import { findAgentHomeConversation } from '../lib/conversationBuckets'
@@ -567,11 +571,7 @@ export default function ChatPanel() {
         ? { text: textOverride ?? draft, images: pendingImages }
         : {
             text: textOverride,
-            images: (imagesOverride ?? []).map((dto, index) => ({
-              index: index + 1,
-              dto,
-              previewUrl: ''
-            }))
+            images: pendingImagesFromDtos(imagesOverride ?? [])
           }
     const outgoingImages = snapshot.images.map((image) => image.dto)
     if ((text === '' && outgoingImages.length === 0) || busy || !conversationId) {
@@ -689,26 +689,36 @@ export default function ChatPanel() {
       setPendingImages(images)
       return
     }
-    const mergedImages = [...images, ...latestImages]
-    const mergedText = text === '' ? latestDraft : latestDraft === '' ? text : `${text}\n${latestDraft}`
-    const merged = renumber(mergedText, mergedImages)
+    // 两批图各自从 1 编号，先错开槽位再重排，否则后一批会被当成重复吃掉。
+    const merged = mergeDraftWithSnapshot(text, images, latestDraft, latestImages)
     setDraft(merged.text)
     setPendingImages(merged.images)
     setWarn('上一条未发出，内容已放回输入框顶部')
   }
 
-  async function editAndResend(messageId: string, text: string): Promise<void> {
+  async function editAndResend(
+    messageId: string,
+    text: string,
+    images: MessageImageDto[]
+  ): Promise<void> {
     // 生成中不裁剪历史：否则删完消息却因 busy 不重发，会留下没有问题的助手回复。
     if (!activeId || busy) {
       return
     }
-    const cut = await window.pointstudio.conversations.truncateFrom(activeId, messageId)
+    // 重发要带上原图：截断会触发孤儿附件回收，这里把这一轮要用的图报给主进程保留，
+    // 否则文件在重发前就被删掉，回读只会拿到 E_IMAGE_UNREADABLE。
+    const keepImageIds = images.map((image) => image.id)
+    const cut = await window.pointstudio.conversations.truncateFrom(
+      activeId,
+      messageId,
+      keepImageIds
+    )
     if (!cut.ok) {
       setError(describeError(cut.code))
       return
     }
     await loadMessages(activeId)
-    await submit(text)
+    await submit(text, null, images)
   }
 
   async function branchFrom(messageId: string): Promise<void> {
@@ -1756,7 +1766,8 @@ export default function ChatPanel() {
                       ? {
                           onResend: () =>
                             void submit(message.content, null, message.images ?? []),
-                          onEdit: (next: string) => void editAndResend(message.id, next)
+                          onEdit: (next: string) =>
+                            void editAndResend(message.id, next, message.images ?? [])
                         }
                       : {}),
                     onBranch: () => void branchFrom(message.id),

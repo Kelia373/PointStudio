@@ -121,6 +121,44 @@ export function renumber(
   return { text: nextText, images: nextImages }
 }
 
+/** 把正文里所有 `[Image #N]` 整体加 offset。合并两批图时用它避开槽位撞号。 */
+export function shiftImageSlots(text: string, offset: number): string {
+  if (offset === 0) {
+    return text
+  }
+  return text.replace(TOKEN, (_match, raw: string) => imageToken(Number(raw) + offset))
+}
+
+/** 历史消息里的附图 → 待发图。编号按数组顺序排成 1..n，不沿用原消息的槽位号。 */
+export function pendingImagesFromDtos(dtos: readonly MessageImageDto[]): PendingImage[] {
+  return dtos.map((dto, position) => ({ index: position + 1, dto, previewUrl: '' }))
+}
+
+/**
+ * 失败回填：把「快照里的旧图」和「流式期间新贴的图」合成一份草稿。
+ *
+ * 两批图各自从 1 编号，直接拼会被 renumber 按槽位号去重——同号时永远命中前一批，
+ * 后一批被丢掉。所以先把后一批整体偏移到前一批之后，再交给 renumber 压成连续编号。
+ * 快照在前、新输入在后，保证旧胶囊仍指旧图、用户的输入不被改序。
+ */
+export function mergeDraftWithSnapshot(
+  snapshotText: string,
+  snapshotImages: readonly PendingImage[],
+  draftText: string,
+  draftImages: readonly PendingImage[]
+): { text: string; images: PendingImage[] } {
+  const offset = snapshotImages.reduce((max, image) => Math.max(max, image.index), 0)
+  const shiftedDraftText = shiftImageSlots(draftText, offset)
+  const shiftedDraftImages = draftImages.map((image) => ({ ...image, index: image.index + offset }))
+  const mergedText =
+    snapshotText === ''
+      ? shiftedDraftText
+      : shiftedDraftText === ''
+        ? snapshotText
+        : `${snapshotText}\n${shiftedDraftText}`
+  return renumber(mergedText, [...snapshotImages, ...shiftedDraftImages])
+}
+
 /**
  * 删掉一张图：同时剥掉文本里的占位符，再整体重排。
  * 上下 1:1 联动靠的就是这一步，不存在「标签还在、图没了」的中间态。

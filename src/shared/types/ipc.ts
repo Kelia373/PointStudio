@@ -345,10 +345,14 @@ export interface ConversationBridge {
   deleteTurn(conversationId: string, messageId: string): Promise<IpcResult<{ removed: number }>>
   /** 导出为 Markdown 文本（界面负责写文件或复制）。 */
   exportMarkdown(conversationId: string): Promise<IpcResult<string>>
-  /** 删除 fromMessageId 及其后的所有消息。 */
+  /**
+   * 删除 fromMessageId 及其后的所有消息。
+   * `keepImageIds`：这一轮马上要重发的附图 id，截断后的孤儿回收必须放过它们。
+   */
   truncateFrom(
     conversationId: string,
-    fromMessageId: string
+    fromMessageId: string,
+    keepImageIds?: readonly string[]
   ): Promise<IpcResult<{ removed: number }>>
   /** 复制截至 upToMessageId（含）的消息到新会话。 */
   branch(request: BranchConversationRequest): Promise<IpcResult<ConversationDto>>
