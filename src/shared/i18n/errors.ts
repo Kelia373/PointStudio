@@ -27,6 +27,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   E_BINARY_FILE: '这是二进制文件，只能附加文本文件',
   E_FILE_UNREADABLE: '读取不到文件内容，可能没有权限',
   E_TOO_MANY_FILES: '一条消息最多附带 6 个本地文件',
+  E_WORKSPACE_REQUIRED: '这个操作需要访问工作区目录：请先为当前会话选择一个本地文件夹',
   E_FILES_TOO_LARGE: '附带的文件总共超过 200 KB，请逐个发送或先精简',
   E_VISION_UNSUPPORTED:
     '当前模型不支持识图，请在右侧 Agent 设置中切换支持视觉的模型（如 kimi-k2.5 / GPT-4o / Claude / Gemini / Qwen-VL）',

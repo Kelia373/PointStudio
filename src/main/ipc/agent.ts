@@ -107,6 +107,7 @@ export function registerAgentIpc(options: AgentIpcOptions): void {
             execute: (plan, execOptions) =>
               executePlan(plan, {
                 tools: runTools,
+                hasWorkspace: mount !== null,
                 confirmedStepIds: execOptions.confirmedStepIds,
                 permissionMode: mode,
                 onStepChange: (current) => emit({ type: 'step', plan: toDto(current, mode) })

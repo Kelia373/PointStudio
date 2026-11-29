@@ -50,6 +50,8 @@ export interface ToolDefinition {
   readonly timeoutMs?: number
   /** 是否必须由人确认后才可执行（`costly` / `external` 建议置 true）。 */
   readonly requiresApproval?: boolean
+  /** 需要当前会话绑定有效工作区才能执行（如读项目文件）。缺省视为不需要。 */
+  readonly requiresWorkspace?: boolean
   handler(input: unknown, context: ToolRunContext): Promise<ToolResult>
 }
 

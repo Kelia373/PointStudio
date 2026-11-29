@@ -13,6 +13,8 @@ export interface ConversationBuckets {
   agentTopicsById: Record<string, ConversationDto[]>
   /** 小组会话，按 groupId 分桶，updatedAt 倒序。 */
   groupChatsById: Record<string, ConversationDto[]>
+  /** Phase 1.5：绑定在有效项目（工作区）下的专题会话，按 workspaceId 分桶。 */
+  projectConversationsById: Record<string, ConversationDto[]>
 }
 
 export interface BucketOptions {
@@ -21,6 +23,12 @@ export interface BucketOptions {
    * `freeChats` 恒为空。不传则保持旧的自由对话分桶。
    */
   defaultAssistantId?: string
+  /**
+   * Phase 1.5：当前有效的工作区 id 集合。
+   * 传了就把「绑定到有效项目」的专题会话收进 projectConversationsById，
+   * 不再重复出现在 Agent 专题桶里；不传时保持旧行为（零破坏）。
+   */
+  workspaceIds?: ReadonlySet<string> | readonly string[]
 }
 
 function byUpdatedDesc(a: ConversationDto, b: ConversationDto): number {
@@ -38,12 +46,31 @@ export function partitionConversations(
   const agentHomeById: Record<string, ConversationDto | null> = {}
   const agentTopicsById: Record<string, ConversationDto[]> = {}
   const groupChatsById: Record<string, ConversationDto[]> = {}
+  const projectConversationsById: Record<string, ConversationDto[]> = {}
+  const workspaceSet =
+    options.workspaceIds === undefined
+      ? null
+      : options.workspaceIds instanceof Set
+        ? options.workspaceIds
+        : new Set(options.workspaceIds)
 
   for (const conversation of conversations) {
     if (conversation.groupId != null) {
       const list = groupChatsById[conversation.groupId] ?? []
       list.push(conversation)
       groupChatsById[conversation.groupId] = list
+      continue
+    }
+    // 绑定到有效项目的专题会话只在 Project 下出现，不重复进 Agent 专题。
+    if (
+      workspaceSet !== null &&
+      conversation.isHome !== true &&
+      typeof conversation.workspaceId === 'string' &&
+      workspaceSet.has(conversation.workspaceId)
+    ) {
+      const list = projectConversationsById[conversation.workspaceId] ?? []
+      list.push(conversation)
+      projectConversationsById[conversation.workspaceId] = list
       continue
     }
     const owner = conversation.assistantId
@@ -89,9 +116,12 @@ export function partitionConversations(
   for (const list of Object.values(groupChatsById)) {
     list.sort(byUpdatedDesc)
   }
+  for (const list of Object.values(projectConversationsById)) {
+    list.sort(byUpdatedDesc)
+  }
   freeChats.sort(byUpdatedDesc)
 
-  return { freeChats, agentHomeById, agentTopicsById, groupChatsById }
+  return { freeChats, agentHomeById, agentTopicsById, groupChatsById, projectConversationsById }
 }
 
 /** 找某个 Agent 的主聊天；忽略小组会话，多条时取最新。 */
@@ -143,5 +173,13 @@ export function filterBuckets(
     }
   }
 
-  return { ...buckets, agentTopicsById, groupChatsById }
+  const projectConversationsById: Record<string, ConversationDto[]> = {}
+  for (const [workspaceId, items] of Object.entries(buckets.projectConversationsById)) {
+    const kept = items.filter(match)
+    if (kept.length > 0) {
+      projectConversationsById[workspaceId] = kept
+    }
+  }
+
+  return { ...buckets, agentTopicsById, groupChatsById, projectConversationsById }
 }
