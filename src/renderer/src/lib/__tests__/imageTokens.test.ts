@@ -221,3 +221,29 @@ test('历史重发：DTO 列表按顺序编号成 1..n，不依赖原消息的�
     ['', '']
   )
 })
+
+test('纯图快照回填：先补齐占位符，用户随后打字也不会丢图', () => {
+  // 只发图不打字 → 失败 → 回填时正文是空的，图片只在托盘里
+  const merged = mergeDraftWithSnapshot('', [imageWith(OLD_1, 1)], 'typing...', [])
+
+  assert.equal(merged.images.length, 1)
+  assert.equal(merged.images[0]?.dto.id, OLD_1)
+  assert.equal(slotsInText(merged.text).length, 1, '回填后的正文必须带上占位符')
+
+  // Composer 每次输入都会跑 syncImagesWithText：正文没有对应槽位就会被当成「删了标签」清掉
+  const synced = syncImagesWithText(`${merged.text}!`, merged.images)
+  assert.equal(synced.images.length, 1, '继续输入不能把图清掉')
+  assert.equal(synced.images[0]?.dto.id, OLD_1)
+})
+
+test('纯图快照 + 带图新草稿：两批都补占位符，编号不撞', () => {
+  const merged = mergeDraftWithSnapshot('', [imageWith(OLD_1, 1)], 'hello', [imageWith(NEW_1, 1)])
+
+  assert.deepEqual(
+    merged.images.map((image) => image.dto.id),
+    [OLD_1, NEW_1]
+  )
+  assert.equal(new Set(slotsInText(merged.text)).size, 2)
+  const synced = syncImagesWithText(`${merged.text}!`, merged.images)
+  assert.equal(synced.images.length, 2)
+})
