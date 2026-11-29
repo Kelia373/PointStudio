@@ -91,3 +91,27 @@ test('read_text_file 对超长内容拒绝而不是静默截断', async () => {
     assert.equal(result.code, 'E_TOOL_FAILED')
   }
 })
+
+test('read_text_file：被黑名单/非法路径拦住时报 E_TOOL_BLOCKED', async () => {
+  const blocked = find('read_text_file', {
+    readTextFile: async () => {
+      throw new Error('E_PATH_BLOCKED')
+    }
+  })
+  const result = await blocked.handler({ path: '.env' }, {})
+  assert.equal(result.ok, false)
+  if (!result.ok) {
+    assert.equal(result.code, 'E_TOOL_BLOCKED')
+  }
+
+  const failed = find('read_text_file', {
+    readTextFile: async () => {
+      throw new Error('E_FILE_UNREADABLE')
+    }
+  })
+  const other = await failed.handler({ path: 'a.md' }, {})
+  assert.equal(other.ok, false)
+  if (!other.ok) {
+    assert.equal(other.code, 'E_TOOL_FAILED')
+  }
+})

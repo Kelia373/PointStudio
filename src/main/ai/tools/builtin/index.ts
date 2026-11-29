@@ -144,7 +144,12 @@ export function createBuiltinTools(deps: BuiltinToolDeps = {}): ToolDefinition[]
           return { ok: false, code: 'E_TOOL_FAILED' }
         }
         return { ok: true, value: { path, content } }
-      } catch {
+      } catch (error) {
+        // 被黑名单 / 非法路径拦住时单独报码：模型不必对同一个被拦路径反复重试。
+        const code = error instanceof Error ? error.message : ''
+        if (code === 'E_PATH_BLOCKED' || code === 'E_BAD_PATH') {
+          return { ok: false, code: 'E_TOOL_BLOCKED' }
+        }
         return { ok: false, code: 'E_TOOL_FAILED' }
       }
     }

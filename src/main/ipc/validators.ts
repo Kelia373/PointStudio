@@ -48,14 +48,27 @@ export function isChatSendRequest(value: unknown): value is ChatSendRequest {
   if (value.images !== undefined && !isMessageImages(value.images)) {
     return false
   }
+  if (value.localFilePaths !== undefined) {
+    if (!Array.isArray(value.localFilePaths) || value.localFilePaths.length > 6) {
+      return false
+    }
+    if (
+      !value.localFilePaths.every(
+        (item) => typeof item === 'string' && item !== '' && item.length <= 4096
+      )
+    ) {
+      return false
+    }
+  }
   return (
     isUuid(value.id) &&
     isUuid(value.conversationId) &&
     typeof value.text === 'string' &&
     value.text.length <= MAX_TEXT_LENGTH &&
-    // 纯图消息允许没有文字，但必须真的带图。
+    // 纯图消息允许没有文字，但必须真的带图；纯文件消息同理。
     (value.text.trim() !== '' ||
-      (Array.isArray(value.images) && value.images.length > 0))
+      (Array.isArray(value.images) && value.images.length > 0) ||
+      (Array.isArray(value.localFilePaths) && value.localFilePaths.length > 0))
   )
 }
 
@@ -213,6 +226,13 @@ export function isAgentRunRequest(value: unknown): value is AgentRunRequest {
   if (
     value.permissionMode !== undefined &&
     !AGENT_PERMISSION_MODES.includes(value.permissionMode as AgentPermissionMode)
+  ) {
+    return false
+  }
+  if (
+    value.workspaceId !== undefined &&
+    value.workspaceId !== null &&
+    !isUuid(value.workspaceId)
   ) {
     return false
   }

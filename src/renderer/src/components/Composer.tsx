@@ -32,6 +32,7 @@ import {
   setLogicalCaretOffset,
   type EditorDomNode
 } from '../lib/inlineChipEditor'
+import type { LocalFileReadDto } from '../../../shared/types/ipc.ts'
 import { describeError } from '../../../shared/i18n/errors.ts'
 
 interface MentionCandidate {
@@ -281,7 +282,9 @@ export default function Composer({
   mentionedIds,
   onMentionedChange,
   images = [],
-  onImagesChange
+  onImagesChange,
+  localFiles = [],
+  onLocalFilesChange
 }: {
   draft: string
   busy: boolean
@@ -320,12 +323,16 @@ export default function Composer({
   /** 待发图片（受控；不传时输入框不显示图片功能）。 */
   images?: PendingImage[]
   onImagesChange?: (next: PendingImage[]) => void
+  /** Phase 1：待发送的本地文件（只存引用 + 预览内容，零拷贝）。 */
+  localFiles?: LocalFileReadDto[]
+  onLocalFilesChange?: (next: LocalFileReadDto[]) => void
 }) {
   const editorRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [hint, setHint] = useState<string | null>(null)
   const [lightbox, setLightbox] = useState<LightboxState | null>(null)
+  const [filePreview, setFilePreview] = useState<LocalFileReadDto | null>(null)
   const isComposingRef = useRef(false)
   /** 上一次投影到 DOM 的胶囊编号：编号变了也要重建（文字可能没变）。 */
   const renderedSlotsRef = useRef<string>('')
@@ -513,8 +520,35 @@ export default function Composer({
     }
   }
 
-  function removeSlot(slot: number): void {
-    if (onImagesChange === undefined) {
+  /** Phase 1：附加一个本地文本文件（系统选择框，主进程零拷贝读回预览）。 */
+  async function pickLocalFile(): Promise<void> {
+    if (onLocalFilesChange === undefined) {
+      return
+    }
+    if (localFiles.length >= 6) {
+      setHint('一条消息最多附带 6 个本地文件')
+      return
+    }
+    const result = await window.pointstudio.localFiles.pick()
+    if (!result.ok) {
+      if (result.code !== 'E_CANCELLED') {
+        setHint(describeError(result.code))
+      }
+      return
+    }
+    if (localFiles.some((file) => file.path === result.value.path)) {
+      setHint('这个文件已经附加过了')
+      return
+    }
+    onLocalFilesChange([...localFiles, result.value])
+    setHint(null)
+  }
+
+  function removeLocalFile(path: string): void {
+    onLocalFilesChange?.(localFiles.filter((file) => file.path !== path))
+  }
+
+  function removeSlot(slot: number): void {    if (onImagesChange === undefined) {
       return
     }
     const el = editorRef.current
@@ -926,6 +960,47 @@ export default function Composer({
             ))}
           </div>
         ) : null}
+        {localFiles.length > 0 ? (
+          <div className="composer__files" aria-label="待发送本地文件">
+            {localFiles.map((file) => (
+              <span key={file.path} className="composer__file">
+                <button
+                  className="composer__file-name"
+                  type="button"
+                  title={file.path}
+                  onClick={() => setFilePreview(file)}
+                >
+                  {file.name}
+                  {file.truncated ? '（已截断）' : ''}
+                </button>
+                <button
+                  className="composer__file-x"
+                  type="button"
+                  aria-label={`移除 ${file.name}`}
+                  title="移除"
+                  onClick={() => removeLocalFile(file.path)}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
+        {filePreview !== null ? (
+          <div className="composer__file-preview">
+            <div className="composer__file-preview-head">
+              <span title={filePreview.path}>{filePreview.path}</span>
+              <button
+                className="composer__file-preview-close"
+                type="button"
+                onClick={() => setFilePreview(null)}
+              >
+                关闭
+              </button>
+            </div>
+            <pre className="composer__file-preview-body">{filePreview.content}</pre>
+          </div>
+        ) : null}
         {mentioned.length > 0 ? (
           <div className="composer__mentions" aria-label="已 @ 的成员">
             {mentioned.map((id) => {
@@ -1060,6 +1135,17 @@ export default function Composer({
                 <Icon name="plus" size={13} />
               </button>
             </>
+          ) : null}
+          {onLocalFilesChange !== undefined ? (
+            <button
+              className="composer__add"
+              type="button"
+              aria-label="附带本地文件"
+              title="附带本地文本文件（零拷贝，不复制进软件）"
+              onClick={() => void pickLocalFile()}
+            >
+              <Icon name="folder" size={13} />
+            </button>
           ) : null}
           {/* 老的下拉分支：ChatPanel 现已恒传 modelPolicy（locked-*），这段在现网不可达；
               已定：保留，勿删（不破 chat.composer 契约）。 */}

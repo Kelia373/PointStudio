@@ -19,6 +19,8 @@ export interface DataPaths {
   /** 本地 Token 账本。 */
   usageLedger: string
   workspaceIndex: string
+  /** Phase 1：本地目录挂载登记（userData/workspaces.json，零拷贝）。 */
+  workspacesIndex: string
   /** 工作区文件内容所在目录。 */
   workspaceRoot: string
   /** 聊天附图（图片本体单独落盘，绝不进 messages.json）。 */
@@ -38,6 +40,7 @@ export function buildDataPaths(userDataDir: string): DataPaths {
     providerAccounts: join(dataDir, 'provider-accounts.json'),
     usageLedger: join(dataDir, 'usage-ledger.json'),
     workspaceIndex: join(dataDir, 'workspace.json'),
+    workspacesIndex: join(dataDir, 'workspaces.json'),
     workspaceRoot: join(dataDir, 'workspace'),
     attachmentsDir: join(dataDir, 'attachments'),
     crashDir: join(dataDir, 'crash')
