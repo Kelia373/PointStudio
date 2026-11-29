@@ -3,6 +3,7 @@
 // 备份是「带走数据」的唯一保证，所以格式必须自带版本号：
 // 将来格式变了，旧程序读到新文件要明确拒绝，而不是读到一半写坏。
 import type { Assistant } from './assistant.ts'
+import { DEFAULT_ASSISTANT_ID } from './assistant.ts'
 import type { Conversation, Message } from './conversation.ts'
 
 export const BACKUP_VERSION = 1
@@ -45,6 +46,18 @@ function isConversation(value: unknown): value is Conversation {
     typeof value.createdAt === 'string' &&
     typeof value.updatedAt === 'string'
   )
+}
+
+/**
+ * 旧备份（v1）允许会话 `assistantId` 为 `null`（裸聊天）。运行时契约已收紧为必填，
+ * 所以导入时统一归一到默认助手，避免把 `null` 混进内存击穿类型。
+ */
+function normalizeConversation(value: Conversation): Conversation {
+  const raw = value.assistantId as string | null
+  if (typeof raw === 'string' && raw !== '') {
+    return value
+  }
+  return { ...value, assistantId: DEFAULT_ASSISTANT_ID }
 }
 
 function isMessage(value: unknown): value is Message {
@@ -133,7 +146,7 @@ export function parseBackup(text: string): Validation<BackupDocument> {
     value: {
       version: BACKUP_VERSION,
       exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : '',
-      conversations,
+      conversations: conversations.map(normalizeConversation),
       messages,
       assistants
     }

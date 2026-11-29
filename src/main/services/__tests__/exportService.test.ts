@@ -8,7 +8,7 @@ import type { Conversation, Message } from '../../ai/domain/conversation.ts'
 const NOW = '2026-01-01T00:00:00.000Z'
 
 function conversation(overrides: Partial<Conversation> = {}): Conversation {
-  return { id: 'c-1', title: '会话标题', assistantId: null, createdAt: NOW, updatedAt: NOW, ...overrides }
+  return { id: 'c-1', title: '会话标题', assistantId: 'a-1', createdAt: NOW, updatedAt: NOW, ...overrides }
 }
 
 function message(overrides: Partial<Message> & { id: string }): Message {

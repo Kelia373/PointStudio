@@ -28,7 +28,7 @@ async function withBackup(run: (ctx: Fixture) => Promise<void>): Promise<void> {
 
   const seed: Fixture['seed'] = async ({ conversation, message, assistant }) => {
     await conversationStore.writeAll([
-      { id: conversation, title: '会话', assistantId: null, createdAt: NOW, updatedAt: NOW }
+      { id: conversation, title: '会话', assistantId: 'a-1', createdAt: NOW, updatedAt: NOW }
     ])
     await messageStore.writeAll([
       {
@@ -97,8 +97,8 @@ test('merge 恢复：跳过已存在的 id，只补充新的', async () => {
     const doc = createBackup(
       {
         conversations: [
-          { id: 'c-1', title: '旧', assistantId: null, createdAt: NOW, updatedAt: NOW },
-          { id: 'c-2', title: '新', assistantId: null, createdAt: NOW, updatedAt: NOW }
+          { id: 'c-1', title: '旧', assistantId: 'a-1', createdAt: NOW, updatedAt: NOW },
+          { id: 'c-2', title: '新', assistantId: 'a-1', createdAt: NOW, updatedAt: NOW }
         ],
         messages: [],
         assistants: []

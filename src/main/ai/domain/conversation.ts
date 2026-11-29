@@ -21,8 +21,8 @@ export interface ConversationParams {
 export interface Conversation {
   id: string
   title: string
-  /** 绑定的助手；null 表示不用助手（裸聊天）。 */
-  assistantId: string | null
+  /** 绑定的助手；必须绑定助手。 */
+  assistantId: string
   /** 挂载的项目；缺省或 null 表示未挂载（主聊天 / 临时会话）。 */
   workspaceId?: string | null
   /**

@@ -19,6 +19,7 @@ import {
   type MessageStatus
 } from '../ai/domain/conversation.ts'
 import type { MessageImageDto } from '../../shared/types/ipc.ts'
+import { DEFAULT_ASSISTANT_ID } from '../ai/domain/assistant.ts'
 import type { JsonFileStore } from '../data/fileStore.ts'
 
 export type ServiceResult<T> = { ok: true; value: T } | { ok: false; errors: string[] }
@@ -99,7 +100,7 @@ export class ConversationService {
     const conversation: Conversation = {
       id: this.deps.newId(),
       title,
-      assistantId: input.assistantId ?? null,
+      assistantId: input.assistantId || DEFAULT_ASSISTANT_ID,
       workspaceId: input.workspaceId ?? null,
       groupId: input.groupId ?? null,
       ...(input.isHome === true ? { isHome: true } : {}),
@@ -111,7 +112,7 @@ export class ConversationService {
     if (input.isHome === true) {
       // 同一 Agent 只保留一条主聊天：旧主聊天降级为专题会话，消息不动。
       for (const item of items) {
-        if (item.assistantId === input.assistantId) {
+        if (item.assistantId === conversation.assistantId) {
           delete item.isHome
         }
       }
@@ -152,13 +153,14 @@ export class ConversationService {
     }
 
     const previous = items[index]
+    const nextAssistantId = assistantId || DEFAULT_ASSISTANT_ID
     const updated: Conversation = {
       ...previous,
-      assistantId,
+      assistantId: nextAssistantId,
       updatedAt: this.deps.now()
     }
     // 换绑 / 解绑后不再属于原 Agent，主聊天标记必须清掉，避免悬挂。
-    if (previous.assistantId !== assistantId) {
+    if (previous.assistantId !== nextAssistantId) {
       delete updated.isHome
     }
     items[index] = updated
