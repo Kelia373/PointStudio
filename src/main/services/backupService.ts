@@ -13,6 +13,7 @@ import {
 } from '../ai/domain/backup.ts'
 import type { Assistant } from '../ai/domain/assistant.ts'
 import type { Conversation, Message } from '../ai/domain/conversation.ts'
+import type { WorkspaceMount } from '../ai/domain/workspaceMount.ts'
 import type { JsonFileStore } from '../data/fileStore.ts'
 
 export type ServiceResult<T> = { ok: true; value: T } | { ok: false; errors: string[] }
@@ -33,26 +34,31 @@ export class BackupService {
   private readonly messages: JsonFileStore<Message>
   private readonly assistants: JsonFileStore<Assistant>
   private readonly deps: BackupServiceDeps
+  /** Phase 1 起可选：目录挂载登记。不注入时导出里是空数组、恢复忽略。 */
+  private readonly workspaces: JsonFileStore<WorkspaceMount> | null
 
   constructor(
     conversations: JsonFileStore<Conversation>,
     messages: JsonFileStore<Message>,
     assistants: JsonFileStore<Assistant>,
-    deps: BackupServiceDeps
+    deps: BackupServiceDeps,
+    workspaces?: JsonFileStore<WorkspaceMount>
   ) {
     this.conversations = conversations
     this.messages = messages
     this.assistants = assistants
+    this.workspaces = workspaces ?? null
     this.deps = deps
   }
 
   async export(): Promise<BackupDocument> {
-    const [conversations, messages, assistants] = await Promise.all([
+    const [conversations, messages, assistants, workspaces] = await Promise.all([
       this.conversations.readAll(),
       this.messages.readAll(),
-      this.assistants.readAll()
+      this.assistants.readAll(),
+      this.workspaces ? this.workspaces.readAll() : Promise.resolve([] as WorkspaceMount[])
     ])
-    return createBackup({ conversations, messages, assistants }, { now: this.deps.now() })
+    return createBackup({ conversations, messages, assistants, workspaces }, { now: this.deps.now() })
   }
 
   /** 序列化成可直接写文件的字符串（缩进 2，便于人眼检查与 diff）。 */
@@ -73,6 +79,9 @@ export class BackupService {
       await this.conversations.writeAll(doc.conversations)
       await this.messages.writeAll(doc.messages)
       await this.assistants.writeAll(doc.assistants)
+      if (this.workspaces) {
+        await this.workspaces.writeAll(doc.workspaces)
+      }
       return { ok: true, value: true }
     }
 
@@ -80,8 +89,15 @@ export class BackupService {
     counts.skipped += await this.mergeInto(this.conversations, doc.conversations)
     counts.skipped += await this.mergeInto(this.messages, doc.messages)
     counts.skipped += await this.mergeInto(this.assistants, doc.assistants)
+    if (this.workspaces) {
+      counts.skipped += await this.mergeInto(this.workspaces, doc.workspaces)
+    }
     counts.added =
-      doc.conversations.length + doc.messages.length + doc.assistants.length - counts.skipped
+      doc.conversations.length +
+      doc.messages.length +
+      doc.assistants.length +
+      (this.workspaces ? doc.workspaces.length : 0) -
+      counts.skipped
     return { ok: true, value: counts }
   }
 

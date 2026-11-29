@@ -143,3 +143,46 @@ test('旧备份里的 assistantId: null 导入时归一到默认助手', () => {
   if (!parsed.ok) return
   assert.equal(parsed.value.conversations[0].assistantId, DEFAULT_ASSISTANT_ID)
 })
+
+test('旧备份没有 workspaces 字段时默认空数组（向后兼容）', () => {
+  const legacy = {
+    version: BACKUP_VERSION,
+    exportedAt: NOW,
+    conversations: [],
+    messages: [],
+    assistants: []
+  }
+  const parsed = parseBackup(JSON.stringify(legacy))
+  assert.equal(parsed.ok, true)
+  if (parsed.ok) {
+    assert.deepEqual(parsed.value.workspaces, [])
+  }
+})
+
+test('备份往返保留目录挂载登记；形状非法时拒收', () => {
+  const mount = {
+    id: 'w-1',
+    name: '小说',
+    rootPath: 'D:\\Novel',
+    ignoreGlobs: ['.git'],
+    createdAt: NOW,
+    updatedAt: NOW
+  }
+  const doc = createBackup(
+    { conversations: [], messages: [], assistants: [], workspaces: [mount] },
+    { now: NOW }
+  )
+  const parsed = parseBackup(JSON.stringify(doc))
+  assert.equal(parsed.ok, true)
+  if (parsed.ok) {
+    assert.deepEqual(parsed.value.workspaces, [mount])
+  }
+
+  const broken = parseBackup(
+    JSON.stringify({ ...doc, workspaces: [{ id: 'w-1', name: 'x' }] })
+  )
+  assert.equal(broken.ok, false)
+  if (!broken.ok) {
+    assert.deepEqual(broken.errors, ['E_BACKUP_SHAPE'])
+  }
+})

@@ -4,7 +4,7 @@
 // 会话（Conversation）是「一组消息的容器」；消息（Message）一旦写入就不再变，
 // 编辑是产生新内容并刷新时间，不是原地改写历史语义。
 
-import type { MessageImageDto, ReasoningEffortDto } from '../../../shared/types/ipc.ts'
+import type { AttachedFileRefDto, MessageImageDto, ReasoningEffortDto } from '../../../shared/types/ipc.ts'
 
 export type MessageRole = 'user' | 'assistant'
 export type MessageStatus = 'complete' | 'error'
@@ -67,6 +67,8 @@ export interface Message {
   modelId?: string
   /** 附图（用户提问才有）：只存元数据，本体在 attachments/。 */
   images?: MessageImageDto[]
+  /** 本地文件引用（用户提问才有）：只记路径与大小，零拷贝。 */
+  attachedFiles?: AttachedFileRefDto[]
   createdAt: string
   updatedAt: string
 }
@@ -116,6 +118,8 @@ export function validateMessageContent(raw: string): Validation<string> {
 
 /** 图片消息的兜底标题：只贴图不打字时，比「新会话」更有信息量。 */
 export const IMAGE_ONLY_TITLE = '图片消息'
+/** 只附了本地文件、没有文字时的兜底标题。 */
+export const FILE_ONLY_TITLE = '文件消息'
 
 const IMAGE_TOKEN = /\[Image #\d+\]/g
 
@@ -128,12 +132,16 @@ export function stripImageTokens(text: string): string {
  * 带图消息的标题：有自然语言就照常用它，纯图才用「图片消息」。
  * 纯图时 content 可能只有 `[Image #1]` 这种占位符，不能拿它当标题。
  */
-export function deriveMessageTitle(text: string, hasImages: boolean): string {
+export function deriveMessageTitle(
+  text: string,
+  hasImages: boolean,
+  hasFiles: boolean = false
+): string {
   const plain = stripImageTokens(text)
   if (plain !== '') {
     return deriveTitle(plain)
   }
-  return hasImages ? IMAGE_ONLY_TITLE : DEFAULT_CONVERSATION_TITLE
+  return hasImages ? IMAGE_ONLY_TITLE : hasFiles ? FILE_ONLY_TITLE : DEFAULT_CONVERSATION_TITLE
 }
 
 export function isMessageRole(value: unknown): value is MessageRole {

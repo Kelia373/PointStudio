@@ -18,7 +18,10 @@ import {
   type MessageRole,
   type MessageStatus
 } from '../ai/domain/conversation.ts'
-import type { MessageImageDto } from '../../shared/types/ipc.ts'
+import type {
+  AttachedFileRefDto,
+  MessageImageDto
+} from '../../shared/types/ipc.ts'
 import { DEFAULT_ASSISTANT_ID } from '../ai/domain/assistant.ts'
 import type { JsonFileStore } from '../data/fileStore.ts'
 
@@ -52,9 +55,13 @@ export interface AppendMessageInput {
   modelId?: string
   /** 附图元数据；纯图消息允许 content 为空串。 */
   images?: MessageImageDto[]
+  /** 本轮附带的本地文件引用（只记路径与大小，零拷贝）。 */
+  attachedFiles?: AttachedFileRefDto[]
 }
 
 export const MAX_IMAGES_PER_MESSAGE = 6
+/** 单条消息最多附带的本地文件数（与图片上限一致）。 */
+export const MAX_FILES_PER_MESSAGE = 6
 
 /**
  * 读出口兜底：历史文件里可能还留着 `assistantId: null`（旧契约），
@@ -159,6 +166,45 @@ export class ConversationService {
   }
 
   /** 绑定（或解绑）助手。assistantId 为 null 表示退回裸对话。 */
+  /**
+   * 绑定 / 解绑工作区：传 `null` 表示不挂本地目录。
+   * 只改会话记录，不碰 `assistantId` 与主聊天标记。
+   */
+  async setWorkspace(id: string, workspaceId: string | null): Promise<ServiceResult<Conversation>> {
+    const items = await this.conversations.readAll()
+    const index = items.findIndex((item) => item.id === id)
+    if (index < 0) {
+      return { ok: false, errors: ['E_NOT_FOUND'] }
+    }
+    const updated: Conversation = {
+      ...items[index],
+      workspaceId: workspaceId ?? null,
+      updatedAt: this.deps.now()
+    }
+    items[index] = updated
+    await this.conversations.writeAll(items)
+    return { ok: true, value: updated }
+  }
+
+  /**
+   * 卸载工作区时批量解绑：把归属该工作区的会话置回 `null`。
+   * 不动 `updatedAt`——解绑是后台整理，不该让侧栏时间排序整体跳动。
+   */
+  async clearWorkspace(workspaceId: string): Promise<number> {
+    const items = await this.conversations.readAll()
+    let changed = 0
+    for (let index = 0; index < items.length; index += 1) {
+      if (items[index].workspaceId === workspaceId) {
+        items[index] = { ...items[index], workspaceId: null }
+        changed += 1
+      }
+    }
+    if (changed > 0) {
+      await this.conversations.writeAll(items)
+    }
+    return changed
+  }
+
   /**
    * 换绑助手。传 `null` 或空串不是「解绑成裸对话」，而是**回退到默认助手**；
    * 归属真正变化时清掉主聊天标记，避免悬挂。
@@ -345,9 +391,25 @@ export class ConversationService {
       }
     }
 
+    const attachedFiles = input.attachedFiles ?? []
+    if (attachedFiles.length > MAX_FILES_PER_MESSAGE) {
+      return { ok: false, errors: ['E_TOO_MANY_FILES'] }
+    }
+    for (const file of attachedFiles) {
+      if (
+        typeof file?.path !== 'string' ||
+        file.path === '' ||
+        typeof file.name !== 'string' ||
+        typeof file.sizeBytes !== 'number' ||
+        typeof file.truncated !== 'boolean'
+      ) {
+        return { ok: false, errors: ['E_BAD_INPUT'] }
+      }
+    }
+
     // 纯图消息允许没有文字：只有「既没字也没图」才算空消息。
     const rawContent = typeof input.content === 'string' ? input.content : ''
-    if (rawContent.trim() === '' && images.length === 0) {
+    if (rawContent.trim() === '' && images.length === 0 && attachedFiles.length === 0) {
       return { ok: false, errors: ['E_EMPTY_CONTENT'] }
     }
     const content = rawContent.trim() === '' ? '' : rawContent
@@ -377,6 +439,9 @@ export class ConversationService {
       ...(typeof input.providerId === 'string' ? { providerId: input.providerId } : {}),
       ...(typeof input.modelId === 'string' ? { modelId: input.modelId } : {}),
       ...(images.length > 0 ? { images: images.map((image) => ({ ...image })) } : {}),
+      ...(attachedFiles.length > 0
+        ? { attachedFiles: attachedFiles.map((file) => ({ ...file })) }
+        : {}),
       createdAt: now,
       updatedAt: now
     }
@@ -393,7 +458,7 @@ export class ConversationService {
     conversations[index] = {
       ...conversations[index],
       title: shouldDeriveTitle
-        ? deriveMessageTitle(content, images.length > 0)
+        ? deriveMessageTitle(content, images.length > 0, attachedFiles.length > 0)
         : conversations[index].title,
       updatedAt: now
     }

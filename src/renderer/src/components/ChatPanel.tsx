@@ -1775,7 +1775,8 @@ export default function ChatPanel() {
                       : {}),
                     memory: {
                       agentId: boundAssistant?.id ?? null,
-                      workspaceId: null,
+                      // Phase 1：记忆作用域跟随会话真实挂载的工作区，不再写死 null。
+                      workspaceId: activeConversation?.workspaceId ?? null,
                       sessionId: activeId,
                       agentName: boundAssistant?.name ?? 'PointStudio',
                       onChanged: () => setMemoryTick((value) => value + 1)
@@ -2119,7 +2120,14 @@ export default function ChatPanel() {
           <div className="drawer-mask" onClick={closeDrawer} />
           <div className="drawer" role="dialog" aria-modal="true">
             {drawer === 'settings' ? <SettingsPanel onClose={closeDrawer} /> : null}
-            {drawer === 'workspace' ? <WorkspacePanel onClose={closeDrawer} /> : null}
+            {drawer === 'workspace' ? (
+              <WorkspacePanel
+                onClose={closeDrawer}
+                conversationId={activeId}
+                boundWorkspaceId={activeConversation?.workspaceId ?? null}
+                onBound={() => void reloadConversations()}
+              />
+            ) : null}
             {drawer === 'plan' ? (
               planRun?.plan ? (
                 <PlanPanel

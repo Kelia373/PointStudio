@@ -33,6 +33,8 @@ export interface ChatSendRequest {
   assistantId?: string | null
   /** 本轮附图（最多 6 张）：图片本体在 attachments/ 目录，这里只带元数据。 */
   images?: MessageImageDto[]
+  /** 本轮附带的本地文本文件绝对路径（最多 6 个）：主进程零拷贝直读，不进 userData。 */
+  localFilePaths?: string[]
 }
 
 /**
@@ -110,7 +112,9 @@ export const CONVERSATION_CHANNELS = {
   /** 裁剪：删除指定消息及其后续（用于编辑重发）。 */
   truncateFrom: 'conversation:truncate-from',
   /** 分叉：复制截至某条消息的上下文到新会话。 */
-  branch: 'conversation:branch'
+  branch: 'conversation:branch',
+  /** 会话绑定 / 解绑本地目录挂载的工作区。 */
+  setWorkspace: 'conversation:set-workspace'
 } as const
 
 /** 跨进程传输用的会话形态：只放界面需要显示的字段。 */
@@ -250,6 +254,8 @@ export interface MessageDto {
   modelId?: string
   /** 这条消息携带的图片（用户提问才有）：只存元数据，本体在 attachments/。 */
   images?: MessageImageDto[]
+  /** 本轮附带的本地文件引用（用户提问才有）：只记路径与大小，不复制内容。 */
+  attachedFiles?: AttachedFileRefDto[]
 }
 
 /**
@@ -331,8 +337,10 @@ export interface ConversationBridge {
   rename(id: string, title: string): Promise<IpcResult<ConversationDto>>
   remove(id: string): Promise<IpcResult<true>>
   messages(id: string): Promise<MessageDto[]>
-  /** 绑定 / 解绑助手；null 表示退回裸对话。 */
+  /** 绑定 / 解绑助手；null 表示退回默认助手。 */
   setAssistant(id: string, assistantId: string | null): Promise<IpcResult<ConversationDto>>
+  /** 绑定 / 解绑本地目录挂载的工作区；null 表示不挂工作区。 */
+  setWorkspace(id: string, workspaceId: string | null): Promise<IpcResult<ConversationDto>>
   /**
    * 设置会话级模型与采样参数。
    * `model: null` 表示清掉模型覆盖；`params` 不传表示不动，传空对象表示清空覆盖。
@@ -571,6 +579,78 @@ export interface WorkspaceBridge {
   remove(id: string): Promise<IpcResult<true>>
 }
 
+// ---------------------------------------------------------------- 目录挂载工作区（Phase 1）
+
+/**
+ * 本地目录挂载：只在 userData/workspaces.json 记录 `rootPath` 引用，
+ * **零拷贝**——目录内容永远留在用户磁盘上。
+ */
+export interface WorkspaceMountDto {
+  id: string
+  name: string
+  /** 绝对路径（Windows `D:\...` 或 POSIX `/...`），不含尾部多余分隔符。 */
+  rootPath: string
+  ignoreGlobs: string[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface WorkspaceTreeEntryDto {
+  name: string
+  /** 相对 rootPath 的 POSIX 风格路径（以 `/` 分隔，根为空串）。 */
+  relativePath: string
+  kind: 'file' | 'dir'
+  sizeBytes?: number
+}
+
+/** 本轮附带的本地文件元数据：只记引用，不复制内容。 */
+export interface AttachedFileRefDto {
+  path: string
+  name: string
+  sizeBytes: number
+  /** 超过读取上限时截断；界面需要如实标注。 */
+  truncated: boolean
+}
+
+export interface LocalFileReadDto {
+  path: string
+  name: string
+  sizeBytes: number
+  truncated: boolean
+  content: string
+  lineCount: number
+}
+
+export const WORKSPACE_MOUNT_CHANNELS = {
+  list: 'workspaceMount:list',
+  pickAndMount: 'workspaceMount:pick-and-mount',
+  mount: 'workspaceMount:mount',
+  rename: 'workspaceMount:rename',
+  unmount: 'workspaceMount:unmount',
+  listTree: 'workspaceMount:listTree'
+} as const
+
+export const LOCAL_FILE_CHANNELS = {
+  /** 弹系统文件选择框并零拷贝读回文本（用于输入框附加）。 */
+  pick: 'localFile:pick',
+  read: 'localFile:read'
+} as const
+
+export interface WorkspaceMountsBridge {
+  list(): Promise<WorkspaceMountDto[]>
+  pickAndMount(): Promise<IpcResult<WorkspaceMountDto>>
+  mount(request: { rootPath: string; name?: string }): Promise<IpcResult<WorkspaceMountDto>>
+  rename(id: string, name: string): Promise<IpcResult<WorkspaceMountDto>>
+  unmount(id: string): Promise<IpcResult<true>>
+  listTree(id: string, relativeDir?: string): Promise<IpcResult<WorkspaceTreeEntryDto[]>>
+}
+
+export interface LocalFilesBridge {
+  /** 用户显式选择：允许任意路径（敏感路径黑名单拦截），返回截断后的文本预览。 */
+  pick(): Promise<IpcResult<LocalFileReadDto>>
+  read(absolutePath: string): Promise<IpcResult<LocalFileReadDto>>
+}
+
 // ---------------------------------------------------------------- 剪贴板
 
 // 走主进程的 Electron clipboard，而不是浏览器 API：
@@ -598,6 +678,8 @@ export interface PointStudioApi {
   mcp: McpBridge
   clipboard: ClipboardBridge
   attachments: AttachmentsBridge
+  workspaceMounts: WorkspaceMountsBridge
+  localFiles: LocalFilesBridge
 }
 
 
