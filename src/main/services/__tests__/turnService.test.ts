@@ -7,6 +7,8 @@ import { join } from 'node:path'
 
 import { JsonFileStore } from '../../data/fileStore.ts'
 import { ConversationService } from '../conversationService.ts'
+import { AttachmentService } from '../attachmentService.ts'
+import { collectReferencedImageIds } from '../attachmentRetention.ts'
 import { branchConversation, copyMessageText, deleteTurn, truncateFrom } from '../turnService.ts'
 import { DEFAULT_ASSISTANT_ID } from '../../ai/domain/assistant.ts'
 import type { Conversation, Message } from '../../ai/domain/conversation.ts'
@@ -279,4 +281,65 @@ test('分叉复制保留归因：历史回复不因分叉退化成中性标', as
     assert.equal(assistant?.providerId, 'deepseek')
     assert.equal(assistant?.modelId, 'deepseek-chat')
   })
+})
+
+// —— 编辑带图消息：截断会触发孤儿回收，重发用的图必须先被保住 ——
+
+/** 1×1 透明 PNG。 */
+const PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+
+test('截断后重发：keepImageIds 里的附图不会被孤儿回收删掉', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pointstudio-keep-'))
+  let attachSeq = 0
+  const attachments = new AttachmentService(join(dir, 'attachments'), {
+    newId: () => {
+      attachSeq += 1
+      return `00000000-0000-4000-8000-${String(attachSeq).padStart(12, '0')}`
+    }
+  })
+  let seq = 0
+  const service = new ConversationService(
+    new JsonFileStore<Conversation>(join(dir, 'c.json')),
+    new JsonFileStore<Message>(join(dir, 'm.json')),
+    {
+      newId: () => `id-${++seq}`,
+      now: () => new Date(Date.UTC(2026, 0, 1, 0, 0, seq)).toISOString()
+    }
+  )
+
+  /** 复刻主进程的回收口径：全库剩余消息里的图 + 本轮要保留的图。 */
+  const collectReferenced = (keep: readonly string[] = []): Promise<Set<string>> =>
+    collectReferencedImageIds(service, keep)
+
+  try {
+    const created = await service.create({ title: '带图会话' })
+    if (!created.ok) throw new Error('create failed')
+
+    const saved = await attachments.save({ dataUrl: PNG })
+    if (!saved.ok) throw new Error('save failed')
+    const image = saved.value
+
+    const appended = await service.appendMessage(created.value.id, {
+      role: 'user',
+      content: '[Image #1] 看一下这张',
+      images: [image]
+    })
+    if (!appended.ok) throw new Error('append failed')
+
+    const cut = await truncateFrom(service, created.value.id, appended.value.id)
+    assert.equal(cut.ok, true)
+
+    // 截断后这条消息没了，只有「这一轮要重发」能把图保下来。
+    const kept = await attachments.pruneUnreferenced(await collectReferenced([image.id]))
+    assert.equal(kept.removed, 0)
+    const readBack = await attachments.readDataUrl(image.id)
+    assert.equal(readBack.ok, true, '重发前图必须还在盘上')
+
+    // 反证：不报保留项时同一张图会被回收 —— 这就是截断 → 重发之间那个窗口期的坑。
+    await attachments.pruneUnreferenced(await collectReferenced())
+    assert.equal((await attachments.readDataUrl(image.id)).ok, false)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })

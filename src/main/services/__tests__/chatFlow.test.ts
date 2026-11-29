@@ -695,3 +695,59 @@ test('思考流落盘：assistant 消息带 reasoning/reasoningMs，下一轮历
   const second = histories[1]
   assert.equal(second.some((content) => content.includes('先想想')), false)
 })
+
+test('视觉拦截：只钉服务商不钉模型时，按该账户的默认模型判断', async () => {
+  const provider: ChatProvider = {
+    id: 'fake',
+    async *streamChat(): AsyncGenerator<string> {
+      yield 'x'
+    }
+  }
+
+  await withFlow(async ({ conversations, conversationId }) => {
+    // 会话只钉了服务商，没钉模型：真正发请求时引擎会用该账户自己的默认模型。
+    const patched = await conversations.setModel(conversationId, { providerId: 'deepseek' })
+    assert.equal(patched.ok, true)
+
+    await assert.rejects(
+      async () => {
+        for await (const _chunk of streamAssistantReply(
+          conversationId,
+          '这张图看到了吗',
+          {
+            conversations,
+            assistants: { get: async () => null },
+            engine: {
+              provider,
+              apiKey: null,
+              baseUrl: 'https://default',
+              model: 'default-model',
+              // 该账户的默认模型是纯文本的 deepseek-chat
+              resolveAccount: async (providerId) =>
+                providerId === 'deepseek'
+                  ? {
+                      provider,
+                      providerId: 'deepseek',
+                      apiKey: 'sk-ds-test',
+                      baseUrl: 'https://api.deepseek.com',
+                      model: 'deepseek-chat'
+                    }
+                  : null
+            }
+          },
+          [
+            {
+              id: '00000000-0000-4000-8000-000000000001',
+              mimeType: 'image/png',
+              name: 'a.png',
+              sizeBytes: 1
+            }
+          ]
+        )) {
+          // 消费流
+        }
+      },
+      /E_VISION_UNSUPPORTED/
+    )
+  })
+})
