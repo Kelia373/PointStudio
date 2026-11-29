@@ -132,6 +132,37 @@ export class LocalFileReadService {
   }
 
   /**
+   * 在某个挂载根内读文件：realpath 后必须仍在 root 内（挡软链/junction 逃逸）。
+   * Agent 的 read_text_file 走这条，不能直接用 readTextFile（它允许任意绝对路径）。
+   */
+  async readTextFileInRoot(
+    rootPath: string,
+    relativePath: unknown
+  ): Promise<ServiceResult<LocalFileReadDto>> {
+    const rootCheck = normalizeMountPath(rootPath)
+    if (!rootCheck.ok) {
+      return { ok: false, errors: [rootCheck.code] }
+    }
+    const rel = safeRelativeDir(relativePath)
+    if (rel === null || rel === '') {
+      return { ok: false, errors: ['E_BAD_PATH'] }
+    }
+    const target = joinPath(rootCheck.value, rel)
+    let rootReal: string
+    let fileReal: string
+    try {
+      rootReal = await this.fs.realpath(rootCheck.value)
+      fileReal = await this.fs.realpath(target)
+    } catch {
+      return { ok: false, errors: ['E_PATH_NOT_FOUND'] }
+    }
+    if (!isUnder(rootReal, fileReal)) {
+      return { ok: false, errors: ['E_PATH_BLOCKED'] }
+    }
+    return this.readTextFile(fileReal, { maxBytes: this.defaultMaxBytes })
+  }
+
+  /**
    * 零拷贝读取一个本地文本文件。
    *
    * - 敏感路径（密钥 / .env / .git）直接拒；

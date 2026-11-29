@@ -492,6 +492,8 @@ void app.whenReady().then(async () => {
       const read = await attachments.readBase64(id)
       return read.ok ? read.value : null
     },
+    // Phase 1：附带本地文件（零拷贝直读；敏感路径/二进制/超大都在服务层拦）。
+    readLocalFile: (absolutePath) => services.localFiles.readTextFile(absolutePath),
     // 真实用量落本地账本（按服务商 + 助手聚合，供「设置 → 用量」展示）。
     onUsageRecorded: async (record) => {
       await services.ledger.record(record)

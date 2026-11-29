@@ -215,3 +215,11 @@ test('isChatSendRequest：localFilePaths 可选、最多 6 个、必须是非空
     false
   )
 })
+
+test('isChatSendRequest：只附带本地文件、不打字也放行', () => {
+  assert.equal(
+    isChatSendRequest({ id: UUID, conversationId: UUID, text: '', localFilePaths: ['/w/a.md'] }),
+    true
+  )
+  assert.equal(isChatSendRequest({ id: UUID, conversationId: UUID, text: '' }), false)
+})

@@ -4,7 +4,6 @@
 // 过程用事件推给界面（plan / step / replan / done），界面据此显示，
 // 不需要轮询、也不需要猜当前在哪一步。
 import { ipcMain } from 'electron'
-import { join } from 'node:path'
 
 import {
   AGENT_CHANNELS,
@@ -48,8 +47,8 @@ function buildWorkspaceTools(
   const registry = new ToolRegistry()
   for (const tool of createBuiltinTools({
     readTextFile: async (relativePath: string) => {
-      const absolute = join(rootPath, relativePath)
-      const result = await files.readTextFile(absolute)
+      // 走 root 内受控读法：软链真身跑到 root 外一律拒。
+      const result = await files.readTextFileInRoot(rootPath, relativePath)
       if (!result.ok) {
         throw new Error(result.errors[0] ?? 'E_FILE_UNREADABLE')
       }

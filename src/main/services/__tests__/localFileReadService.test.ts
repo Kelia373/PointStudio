@@ -241,3 +241,31 @@ test('文本直读：大文件只读前 maxBytes+1 字节，不整文件进内�
   assert.equal(fullRead, false, '不应该整文件读入')
   assert.equal(result.value.content.length, 100_000)
 })
+
+test('root 内读法：工作区内的软链指向目录外普通文件时拒绝', async () => {
+  const service = new LocalFileReadService(
+    memoryFs({
+      '/ws': { kind: 'dir', children: [], real: '/ws' },
+      '/ws/shortcut.md': { kind: 'file', content: 'outside', real: '/outside/secret.txt' },
+      '/ws/notes.md': { kind: 'file', content: 'inside', real: '/ws/notes.md' }
+    })
+  )
+
+  const escaped = await service.readTextFileInRoot('/ws', 'shortcut.md')
+  assert.equal(escaped.ok, false)
+  if (!escaped.ok) {
+    assert.deepEqual(escaped.errors, ['E_PATH_BLOCKED'])
+  }
+
+  const inside = await service.readTextFileInRoot('/ws', 'notes.md')
+  assert.equal(inside.ok, true)
+  if (inside.ok) {
+    assert.equal(inside.value.content, 'inside')
+  }
+
+  const traversal = await service.readTextFileInRoot('/ws', '../outside/secret.txt')
+  assert.equal(traversal.ok, false)
+  if (!traversal.ok) {
+    assert.deepEqual(traversal.errors, ['E_BAD_PATH'])
+  }
+})
