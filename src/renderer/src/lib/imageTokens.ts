@@ -135,6 +135,29 @@ export function pendingImagesFromDtos(dtos: readonly MessageImageDto[]): Pending
 }
 
 /**
+ * 给「在托盘里但正文没有占位符」的图片补上 `[Image #N]`。
+ *
+ * 图片在协议里的存在感由正文占位符承载：Composer 每次输入都会跑
+ * `syncImagesWithText`，正文里没有对应的 N 就被当成「用户删了标签」而清掉。
+ * 所以凡是「先把图放进托盘、正文却是空的」的路径（失败回填、纯图消息放回），
+ * 都必须先补齐占位符，否则用户随后打一个字图就静默消失。
+ */
+export function withImageTokens(
+  text: string,
+  images: readonly PendingImage[]
+): { text: string; images: PendingImage[] } {
+  const present = new Set(slotsInText(text))
+  const missing = images
+    .filter((image) => !present.has(image.index))
+    .map((image) => imageToken(image.index))
+  if (missing.length === 0) {
+    return { text, images: [...images] }
+  }
+  const block = missing.join(' ')
+  return { text: text.trim() === '' ? block : `${text}\n${block}`, images: [...images] }
+}
+
+/**
  * 失败回填：把「快照里的旧图」和「流式期间新贴的图」合成一份草稿。
  *
  * 两批图各自从 1 编号，直接拼会被 renumber 按槽位号去重——同号时永远命中前一批，
@@ -147,16 +170,19 @@ export function mergeDraftWithSnapshot(
   draftText: string,
   draftImages: readonly PendingImage[]
 ): { text: string; images: PendingImage[] } {
-  const offset = snapshotImages.reduce((max, image) => Math.max(max, image.index), 0)
-  const shiftedDraftText = shiftImageSlots(draftText, offset)
-  const shiftedDraftImages = draftImages.map((image) => ({ ...image, index: image.index + offset }))
+  // 纯图快照（发送时没打字）本来没有占位符，先补齐再合并，否则下一次输入就会丢图。
+  const snapshot = withImageTokens(snapshotText, snapshotImages)
+  const draft = withImageTokens(draftText, draftImages)
+  const offset = snapshot.images.reduce((max, image) => Math.max(max, image.index), 0)
+  const shiftedDraftText = shiftImageSlots(draft.text, offset)
+  const shiftedDraftImages = draft.images.map((image) => ({ ...image, index: image.index + offset }))
   const mergedText =
-    snapshotText === ''
+    snapshot.text === ''
       ? shiftedDraftText
       : shiftedDraftText === ''
-        ? snapshotText
-        : `${snapshotText}\n${shiftedDraftText}`
-  return renumber(mergedText, [...snapshotImages, ...shiftedDraftImages])
+        ? snapshot.text
+        : `${snapshot.text}\n${shiftedDraftText}`
+  return renumber(mergedText, [...snapshot.images, ...shiftedDraftImages])
 }
 
 /**
