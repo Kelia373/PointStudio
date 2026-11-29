@@ -10,6 +10,8 @@ export interface PlanRunState {
   id: string
   plan: PlanViewDto | null
   status: PlanRunStatus
+  /** done 事件的原因码（如 E_WORKSPACE_REQUIRED / E_STEP_NEEDS_CONFIRMATION）。 */
+  reason?: string
   details?: AgentStepDetailDto[]
   /**
    * 发起这次计划的会话 id。
@@ -43,6 +45,7 @@ export function reduceAgentEvent(
         ...current,
         plan: event.plan,
         status: event.status,
+        ...(event.reason ? { reason: event.reason } : {}),
         details: event.details
       }
     case 'error':

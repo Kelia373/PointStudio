@@ -82,3 +82,28 @@ test('sessionId 跟着计划走：归约任何事件都不丢发起会话', () =
   })
   assert.equal(done?.sessionId, 'session-a')
 })
+
+test('done 的 reason 会被保留：E_WORKSPACE_REQUIRED 供界面渲染引导卡', () => {
+  const running = {
+    id: 'r1',
+    plan: null,
+    status: 'running' as const,
+    sessionId: 'c1'
+  }
+  const next = reduceAgentEvent(running, {
+    type: 'done',
+    status: 'stopped',
+    reason: 'E_WORKSPACE_REQUIRED',
+    plan: {
+      goal: '读项目',
+      assumptions: [],
+      steps: [],
+      stopConditions: [],
+      rollback: '',
+      costEstimate: { tokens: 0, wallClockSec: 0 },
+      createdAt: '2026-01-01T00:00:00.000Z'
+    } as never
+  })
+  assert.equal(next?.status, 'stopped')
+  assert.equal(next?.reason, 'E_WORKSPACE_REQUIRED')
+})

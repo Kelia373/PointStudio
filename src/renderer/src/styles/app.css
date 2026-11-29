@@ -6020,3 +6020,183 @@ select:focus {
   color: var(--fg);
   border-color: var(--fg-3);
 }
+
+/* Phase 1.5：侧栏 Project 区块 */
+.side__project {
+  border: 1px solid var(--line);
+  border-radius: var(--rad-ctl);
+  padding: var(--sp-1);
+}
+
+.side__project-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.side__project-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  color: var(--fg-2);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+.side__project-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side__rename-input {
+  width: 100%;
+  margin-top: var(--sp-1);
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--rad-xs);
+  background: var(--panel-2);
+  color: var(--fg);
+  font-size: var(--fs-sm);
+}
+
+/* 新建会话选框 */
+.session-create {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+}
+
+.session-create__mask {
+  position: absolute;
+  inset: 0;
+  background: var(--mask-bg);
+}
+
+.session-create__box {
+  position: relative;
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--rad-card);
+  background: var(--panel);
+  box-shadow: 0 12px 40px var(--mask-bg);
+}
+
+.session-create__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--fg);
+  font-size: var(--fs-sm);
+}
+
+.session-create__close,
+.session-create__cancel {
+  border: none;
+  background: none;
+  color: var(--fg-3);
+  font-size: var(--fs-xs);
+}
+
+.session-create__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  color: var(--fg-3);
+  font-size: var(--fs-xs);
+}
+
+.session-create__row select {
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--rad-ctl);
+  background: var(--panel-2);
+  color: var(--fg);
+  font-size: var(--fs-sm);
+}
+
+.session-create__add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  align-self: flex-start;
+  padding: 2px var(--sp-2);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--rad-pill);
+  background: none;
+  color: var(--fg-2);
+  font-size: var(--fs-xs);
+}
+
+.session-create__acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+.session-create__ok {
+  padding: 2px var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--rad-pill);
+  background: var(--raise);
+  color: var(--fg);
+  font-size: var(--fs-sm);
+}
+
+/* 缺工作区引导卡 */
+.workspace-gate {
+  margin: var(--sp-2) var(--sp-4);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--rad-card);
+  background: var(--panel-2);
+}
+
+.workspace-gate__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: baseline;
+  color: var(--fg-2);
+  font-size: var(--fs-sm);
+}
+
+.workspace-gate__head strong {
+  color: var(--fg);
+}
+
+.workspace-gate__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+}
+
+.workspace-gate__pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--rad-pill);
+  background: var(--raise);
+  color: var(--fg-2);
+  font-size: var(--fs-xs);
+}
+
+.workspace-gate__skip {
+  border: none;
+  background: none;
+  color: var(--fg-3);
+  font-size: var(--fs-xs);
+}
