@@ -151,3 +151,41 @@ test('侧栏搜索：只过滤专题与小组标题，主聊天保留', () => {
   assert.deepEqual(view.groupChatsById.g1.map((item) => item.id), ['group-keep'])
   assert.deepEqual(filterBuckets(buckets, '  ').agentTopicsById.a1.length, 2, '空串原样返回')
 })
+
+test('项目分桶：绑定有效工作区的专题只进 Project，不重复进 Agent 专题', () => {
+  const conversations = [
+    conversation('topic-plain', { assistantId: 'a1' }),
+    conversation('topic-proj', { assistantId: 'a1', workspaceId: 'w1' }),
+    conversation('home-a1', { assistantId: 'a1', isHome: true, workspaceId: 'w1' })
+  ]
+  const buckets = partitionConversations(conversations, agents, {
+    workspaceIds: new Set(['w1'])
+  })
+  assert.deepEqual(buckets.projectConversationsById.w1?.map((item) => item.id), ['topic-proj'])
+  assert.deepEqual(buckets.agentTopicsById.a1?.map((item) => item.id), ['topic-plain'])
+  assert.equal(buckets.agentHomeById.a1?.id, 'home-a1', '主聊天始终留在 Agent 下')
+})
+
+test('项目分桶：卸载后（workspaceId 不在集合）平滑回流 Agent 专题', () => {
+  const conversations = [conversation('topic-proj', { assistantId: 'a1', workspaceId: 'w1' })]
+  const buckets = partitionConversations(conversations, agents, { workspaceIds: [] })
+  assert.deepEqual(buckets.projectConversationsById, {})
+  assert.deepEqual(buckets.agentTopicsById.a1?.map((item) => item.id), ['topic-proj'])
+})
+
+test('项目分桶：不传 workspaceIds 时行为与旧版一致', () => {
+  const conversations = [conversation('topic-proj', { assistantId: 'a1', workspaceId: 'w1' })]
+  const buckets = partitionConversations(conversations, agents)
+  assert.deepEqual(buckets.projectConversationsById, {})
+  assert.deepEqual(buckets.agentTopicsById.a1?.map((item) => item.id), ['topic-proj'])
+})
+
+test('项目分桶：搜索过滤对 Project 桶同样生效', () => {
+  const conversations = [
+    conversation('甲项目-架构', { assistantId: 'a1', workspaceId: 'w1', title: '架构讨论' }),
+    conversation('甲项目-文风', { assistantId: 'a1', workspaceId: 'w1', title: '文风尝试' })
+  ]
+  const buckets = partitionConversations(conversations, agents, { workspaceIds: ['w1'] })
+  const filtered = filterBuckets(buckets, '架构')
+  assert.deepEqual(filtered.projectConversationsById.w1?.map((item) => item.id), ['甲项目-架构'])
+})

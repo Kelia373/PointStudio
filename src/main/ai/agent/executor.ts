@@ -44,9 +44,33 @@ export interface ExecuteOptions {
   onFailure?: 'stop' | 'continue'
   /** 每次状态推进后回调，供界面显示「走到哪一步」。 */
   onStepChange?: (plan: Plan) => void
+  /**
+   * 当前会话是否绑定了有效工作区。
+   * 缺省 `true`：兼容既有调用方与单测，不引入行为变化。
+   */
+  hasWorkspace?: boolean
 }
 
 export async function executePlan(plan: Plan, options: ExecuteOptions): Promise<ExecuteResult> {
+  // 工作区门禁：需要读项目文件的步骤，在没绑定工作区时一次都不执行。
+  // 放在确认门禁之前：不能先让人确认一堆根本跑不了的步骤。
+  if (options.hasWorkspace === false) {
+    const blocked = plan.steps.some((step) => {
+      if (step.tool === null) {
+        return false
+      }
+      return options.tools.get(step.tool)?.requiresWorkspace === true
+    })
+    if (blocked) {
+      return {
+        plan,
+        status: 'stopped',
+        reason: 'E_WORKSPACE_REQUIRED',
+        stepResults: plan.steps.map((step) => ({ id: step.id, status: step.status }))
+      }
+    }
+  }
+
   const confirmed = new Set(options.confirmedStepIds ?? [])
   const unconfirmed = needsConfirmation(plan, options.permissionMode ?? 'smart').filter(
     (step) => !confirmed.has(step.id)

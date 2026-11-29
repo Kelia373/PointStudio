@@ -79,3 +79,36 @@ test('输入框不再出现 emoji 占位与独立胶囊行（行内胶囊用矢�
   )
   assert.ok(imageIcon.includes('<rect'), 'image.svg 必须是相框矢量图标')
 })
+
+test('Phase 1.5 侧栏结构性红线（这几条都曾被走查打回过）', () => {
+  const sidebar = source('../Sidebar.tsx')
+  // P0：分组模式下组内 Agent 的专题不能因为 groupId 非空而消失
+  assert.equal(
+    /groupI?d\s*===\s*null\s*&&\s*topics\.length/.test(sidebar),
+    false,
+    '不能再用 groupId === null 卡住组内 Agent 的专题列表'
+  )
+  assert.ok(sidebar.includes('{topics.length > 0 ? ('), '专题列表按 topics 是否为空渲染')
+  // P1：Project 区块必须在 Agent Bench 之后
+  const benchAt = sidebar.indexOf('side__head-title">Agent Bench<')
+  const projectAt = sidebar.indexOf('side__head-title">Project<')
+  assert.ok(benchAt > 0 && projectAt > benchAt, 'Project 区块必须在 Agent Bench 下方')
+  // P1：平铺模式不再重复「全部智能体」二级标题（筛选菜单里的「平铺全部智能体」不算）
+  assert.equal(sidebar.includes('roster-head">\n                  <span>全部智能体'), false)
+  // P1：新建会话默认 Agent 跟随当前会话
+  assert.ok(sidebar.includes('const defaultAgentId'), '必须有 defaultAgentId')
+  assert.ok(sidebar.includes('DEFAULT_ASSISTANT_ID'), '缺省回退通用助手')
+})
+
+test('缺工作区续跑必须显式传 workspaceId（防闭包陈旧死循环）', () => {
+  const chat = source('../ChatPanel.tsx')
+  assert.ok(chat.includes('workspaceIdOverride'), 'runPlan 必须支持 override')
+  assert.ok(chat.includes('resolveRunWorkspaceId'), '解析规则必须走纯函数')
+  const resumeAt = chat.indexOf('async function resumeWithWorkspace')
+  assert.ok(resumeAt > 0)
+  const resumeBody = chat.slice(resumeAt, resumeAt + 1400)
+  assert.ok(
+    /runPlan\(goal, \[\], workspaceId\)/.test(resumeBody),
+    '续跑必须把刚绑定的 workspaceId 显式传进去'
+  )
+})

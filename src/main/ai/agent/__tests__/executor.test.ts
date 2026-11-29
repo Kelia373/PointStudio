@@ -271,3 +271,54 @@ test('没有工具的步骤不记工具与耗时', async () => {
   assert.equal(result.stepResults[0].tool, undefined)
   assert.equal(result.stepResults[0].durationMs, undefined)
 })
+
+test('没有工作区：含读文件步骤的计划直接暂停，工具 0 次调用', async () => {
+  let calls = 0
+  const tools = registry([
+    {
+      name: 'read_text_file',
+      requiresWorkspace: true,
+      async handler() {
+        calls += 1
+        return { ok: true, value: 'x' }
+      }
+    }
+  ])
+
+  const result = await executePlan(
+    plan({ steps: [{ action: '读文件', tool: 'read_text_file', expect: '读到', risk: 'low' }] }),
+    { tools, hasWorkspace: false }
+  )
+
+  assert.equal(result.status, 'stopped')
+  assert.equal(result.reason, 'E_WORKSPACE_REQUIRED')
+  assert.equal(calls, 0, '缺工作区时连工具都不该调用')
+  assert.equal(result.plan.steps[0].status, 'pending', '不给步骤打 success/skipped')
+})
+
+test('没有工作区但不需要工作区的步骤：照常完成', async () => {
+  const tools = registry([{ name: 'calc' }])
+  const result = await executePlan(
+    plan({ steps: [{ action: '算一下', tool: 'calc', expect: '1', risk: 'low' }] }),
+    { tools, hasWorkspace: false }
+  )
+  assert.equal(result.status, 'completed')
+})
+
+test('有工作区：读文件步骤正常执行', async () => {
+  const tools = registry([{ name: 'read_text_file', requiresWorkspace: true }])
+  const result = await executePlan(
+    plan({ steps: [{ action: '读文件', tool: 'read_text_file', expect: '读到', risk: 'low' }] }),
+    { tools, hasWorkspace: true }
+  )
+  assert.equal(result.status, 'completed')
+})
+
+test('不传 hasWorkspace 时保持旧行为（默认有工作区）', async () => {
+  const tools = registry([{ name: 'read_text_file', requiresWorkspace: true }])
+  const result = await executePlan(
+    plan({ steps: [{ action: '读文件', tool: 'read_text_file', expect: '读到', risk: 'low' }] }),
+    { tools }
+  )
+  assert.equal(result.status, 'completed')
+})

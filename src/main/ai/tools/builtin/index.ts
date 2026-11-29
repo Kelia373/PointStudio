@@ -132,6 +132,7 @@ export function createBuiltinTools(deps: BuiltinToolDeps = {}): ToolDefinition[]
     name: 'read_text_file',
     description: '读取工作区内的文本文件（只读，禁止越界）',
     sideEffect: 'read-only',
+    requiresWorkspace: true,
     params: { path: { type: 'string', required: true, description: '工作区内的相对路径' } },
     async handler(input) {
       const path = (input as { path: string }).path

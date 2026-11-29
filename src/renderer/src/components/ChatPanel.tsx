@@ -32,6 +32,7 @@ import {
   stepsRequiringApproval
 } from '../lib/planConfirm'
 import { reduceAgentEvent } from '../lib/planRunState'
+import { resolveRunWorkspaceId } from '../lib/planWorkspace'
 import type { ComponentType } from 'react'
 
 import { registerBuiltinPages } from '../runtime/builtinPages'
@@ -70,7 +71,11 @@ import {
   withImageTokens,
   type PendingImage
 } from '../lib/imageTokens'
-import type { AttachedFileRefDto, LocalFileReadDto } from '../../../shared/types/ipc.ts'
+import type {
+  AttachedFileRefDto,
+  LocalFileReadDto,
+  WorkspaceMountDto
+} from '../../../shared/types/ipc.ts'
 import type { MessageImageDto } from '../../../shared/types/ipc.ts'
 import { AGENT_GROUPS_KEY, parseAgentGroups } from '../lib/agentGroups'
 import { findAgentHomeConversation } from '../lib/conversationBuckets'
@@ -225,6 +230,8 @@ export default function ChatPanel() {
     text: string
   } | null>(null)
   const [planRun, setPlanRun] = useField('planRun')
+  // Phase 1.5：已挂载的本地目录（Project），单一数据源供侧栏 / 顶栏 / 抽屉共用。
+  const [workspaceMounts, setWorkspaceMounts] = useState<WorkspaceMountDto[]>([])
   // 标注模式：开关就是顶栏那个按钮，注释掉就能整块移除（见下方 ANNOTATE 注释）
   const [annotate, setAnnotate] = useState(false)
 
@@ -378,6 +385,99 @@ export default function ChatPanel() {
     setConversations(items)
     return items
   }, [])
+
+  const reloadWorkspaceMounts = useCallback(async (): Promise<WorkspaceMountDto[]> => {
+    const items = await window.pointstudio.workspaceMounts.list()
+    setWorkspaceMounts(items)
+    return items
+  }, [])
+
+  useEffect(() => {
+    void reloadWorkspaceMounts()
+  }, [reloadWorkspaceMounts])
+
+  /** 挂载本地文件夹（Project）；返回新挂载，供新建选框自动选中。 */
+  async function addProject(): Promise<WorkspaceMountDto | null> {
+    const result = await window.pointstudio.workspaceMounts.pickAndMount()
+    if (!result.ok) {
+      if (result.code !== 'E_CANCELLED') {
+        setError(describeError(result.code))
+      }
+      return null
+    }
+    await reloadWorkspaceMounts()
+    return result.value
+  }
+
+  async function renameProject(id: string, name: string): Promise<void> {
+    const result = await window.pointstudio.workspaceMounts.rename(id, name)
+    if (!result.ok) {
+      setError(describeError(result.code))
+      return
+    }
+    await reloadWorkspaceMounts()
+  }
+
+  async function unmountProject(id: string): Promise<void> {
+    const result = await window.pointstudio.workspaceMounts.unmount(id)
+    if (!result.ok) {
+      setError(describeError(result.code))
+      return
+    }
+    // 主进程已把关联会话的 workspaceId 置空，这里同步刷新两处数据。
+    await Promise.all([reloadWorkspaceMounts(), reloadConversations()])
+  }
+
+  /** 缺工作区被暂停后：选一个 Project（或新挂载）绑定到当前会话，并续跑刚才的目标。 */
+  async function resumeWithWorkspace(target: string): Promise<void> {
+    if (!activeId) {
+      return
+    }
+    let workspaceId = target
+    if (target === '__add__') {
+      const picked = await window.pointstudio.workspaceMounts.pickAndMount()
+      if (!picked.ok) {
+        if (picked.code !== 'E_CANCELLED') {
+          setError(describeError(picked.code))
+        }
+        return
+      }
+      workspaceId = picked.value.id
+      await reloadWorkspaceMounts()
+    }
+    const bound = await window.pointstudio.conversations.setWorkspace(activeId, workspaceId)
+    if (!bound.ok) {
+      setError(describeError(bound.code))
+      return
+    }
+    await reloadConversations()
+    const goal = planRun?.plan?.goal
+    if (goal) {
+      // 显式传刚绑上的 workspaceId：闭包里的 activeConversation 还没更新。
+      await runPlan(goal, [], workspaceId)
+    }
+  }
+
+  /** 新建会话：Agent 必选（缺省跟随当前会话 / 通用助手），Project 可选。 */
+  async function createSessionWith(defaults: {
+    assistantId?: string
+    workspaceId?: string | null
+  }): Promise<void> {
+    const assistantId =
+      defaults.assistantId ??
+      (activeConversation?.assistantId ?? DEFAULT_ASSISTANT_ID)
+    const created = await window.pointstudio.conversations.create({
+      assistantId,
+      ...(defaults.workspaceId ? { workspaceId: defaults.workspaceId } : {})
+    })
+    if (!created.ok) {
+      setError(describeError(created.code))
+      return
+    }
+    await reloadConversations()
+    setActiveId(created.value.id)
+    setActivePage(pageAfterSessionPick())
+  }
 
   const refreshAssistants = useCallback(async (): Promise<void> => {
     const list = await window.pointstudio.assistants.list()
@@ -803,11 +903,21 @@ export default function ChatPanel() {
     await reloadConversations()
   }
 
-  async function runPlan(goalOverride?: string, confirmedStepIds?: string[]): Promise<void> {
+  async function runPlan(
+    goalOverride?: string,
+    confirmedStepIds?: string[],
+    workspaceIdOverride?: string | null
+  ): Promise<void> {
     const goal = (goalOverride ?? draft).trim()
     if (goal === '' || planRun?.status === 'running') {
       return
     }
+    // 续跑时刚 setWorkspace 完，React 还没重渲染，闭包里的 activeConversation 仍是旧的；
+    // 用显式 override 才能让这一轮真的带上刚绑的工作区，否则会原地死循环。
+    const workspaceId = resolveRunWorkspaceId(
+      workspaceIdOverride,
+      activeConversation?.workspaceId ?? null
+    )
     const id = crypto.randomUUID()
     setPlanRun({ id, plan: null, status: 'running', sessionId: activeId })
     setDraft('')
@@ -820,7 +930,7 @@ export default function ChatPanel() {
       confirmedStepIds,
       permissionMode: boundAssistant?.permissionMode ?? 'smart',
       // 会话绑定了本地目录时，Agent 的 read_text_file 收在该目录内。
-      ...(activeConversation?.workspaceId ? { workspaceId: activeConversation.workspaceId } : {})
+      ...(workspaceId ? { workspaceId } : {})
     })
     if (!result.ok) {
       setPlanRun({ id, plan: null, status: 'failed', sessionId: activeId })
@@ -1425,7 +1535,10 @@ export default function ChatPanel() {
               boundAssistant ? (agentLights.get(boundAssistant.id) ?? 'idle') : null
             }
             agentAvatar={boundAssistant?.avatar ?? null}
-            projectName={null}
+            projectName={
+              workspaceMounts.find((mount) => mount.id === activeConversation?.workspaceId)
+                ?.name ?? null
+            }
             // 停用的 Agent 不再进派发候选，但仍在侧栏里看得到、可重新启用
             agents={assistants
               .filter((assistant) => assistant.enabled !== false)
@@ -1628,6 +1741,12 @@ export default function ChatPanel() {
             }}
             onCreateAgent={() => setAgentDialogOpen(true)}
             assistantsLoaded={assistantsLoaded}
+            workspaceMounts={workspaceMounts}
+            onCreateSession={(defaults) => void createSessionWith(defaults)}
+            onAddProject={() => addProject()}
+            onRenameProject={(id, name) => void renameProject(id, name)}
+            onUnmountProject={(id) => void unmountProject(id)}
+            onInspectProject={() => setDrawer('workspace')}
           onOpenGroupChat={(group) => void openGroupChat(group)}
           onOpenAgentHome={(agentId) => void openAgentHome(agentId)}
           onCreateAgentTopic={(agentId) => void createAgentTopic(agentId)}
@@ -1900,6 +2019,42 @@ export default function ChatPanel() {
           }
           onConfirm={() => void confirmAndResume()}
         />
+
+        {planRun?.status === 'stopped' && planRun.reason === 'E_WORKSPACE_REQUIRED' ? (
+          <div className="workspace-gate" role="alert">
+            <div className="workspace-gate__head">
+              <strong>需要工作区才能继续</strong>
+              <span>这个计划要读取项目文件。给当前会话选一个本地文件夹，选完自动续跑。</span>
+            </div>
+            <div className="workspace-gate__acts">
+              {workspaceMounts.map((mount) => (
+                <button
+                  key={mount.id}
+                  className="workspace-gate__pick"
+                  type="button"
+                  onClick={() => void resumeWithWorkspace(mount.id)}
+                >
+                  <Icon name="folder" size={12} />
+                  {mount.name}
+                </button>
+              ))}
+              <button
+                className="workspace-gate__pick"
+                type="button"
+                onClick={() => void resumeWithWorkspace('__add__')}
+              >
+                ＋ 选择本地文件夹
+              </button>
+              <button
+                className="workspace-gate__skip"
+                type="button"
+                onClick={() => setPlanRun(null)}
+              >
+                先不继续
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         {wakeDismissed ? null : (
           <MemoryWakeBar

@@ -7,7 +7,8 @@ import type {
   AssistantDto,
   ConversationDto,
   AgentGroupDto,
-  AgentWorkerRunDto
+  AgentWorkerRunDto,
+  WorkspaceMountDto
 } from '../../../shared/types/ipc.ts'
 import {
   AGENT_GROUPS_KEY,
@@ -44,6 +45,8 @@ import Icon from './Icon'
 import SessionItem from './SessionItem'
 import AgentAvatar from './AgentAvatar'
 import FloatingMenu from './FloatingMenu'
+import ConfirmButton from './ConfirmButton'
+import SessionCreatePopover, { type SessionCreateDefaults } from './SessionCreatePopover'
 
 const RUN_STATUS_LABEL: Record<AgentWorkerRunDto['status'], string> = {
   working: '执行中',
@@ -83,7 +86,13 @@ export default function Sidebar({
   onCreateAgentTopic,
   onNewAgentHome,
   onRenameConversation,
-  onGroupsChanged
+  onGroupsChanged,
+  workspaceMounts = [],
+  onCreateSession,
+  onAddProject,
+  onRenameProject,
+  onUnmountProject,
+  onInspectProject
 }: {
   conversations: ConversationDto[]
   assistants: AssistantDto[]
@@ -133,8 +142,21 @@ export default function Sidebar({
   onRenameConversation: (id: string, title: string) => Promise<string | null>
   /** 小组成员变更后通知上层刷新 @ 候选。 */
   onGroupsChanged: () => void
+  /** Phase 1.5：已挂载的本地目录（Project）。 */
+  workspaceMounts?: WorkspaceMountDto[]
+  /** 新建会话：Agent 必选、Project 可选。 */
+  onCreateSession?: (defaults: { assistantId?: string; workspaceId?: string | null }) => void
+  /** 挂载本地文件夹（Project）；返回新挂载，供新建选框自动选中。 */
+  onAddProject?: () => Promise<WorkspaceMountDto | null>
+  onRenameProject?: (id: string, name: string) => void
+  onUnmountProject?: (id: string) => void
+  onInspectProject?: (id: string) => void
 }) {
   const [keyword, setKeyword] = useState('')
+  // 新建会话时的默认 Agent：跟随当前打开的会话，没有就用内置通用助手。
+  const defaultAgentId =
+    conversations.find((conversation) => conversation.id === activeId)?.assistantId ??
+    DEFAULT_ASSISTANT_ID
   const [moreOpen, setMoreOpen] = useState(false)
   // 固定到侧栏的功能；未固定的收进「更多」。缺省值来自页面自身的 defaultPinned。
   const [pinned, setPinned] = useState<Record<string, boolean>>({})
@@ -149,6 +171,13 @@ export default function Sidebar({
   const [renameError, setRenameError] = useState<string | null>(null)
   // Agent Bench 的搜索 / 筛选 / 小组
   const [agentKeyword, setAgentKeyword] = useState('')
+  // Phase 1.5：Project 折叠与行内改名。
+  const [projectsOpen, setProjectsOpen] = useState(true)
+  const [closedProjects, setClosedProjects] = useState<Record<string, boolean>>({})
+  const [renamingProjectId, setRenamingProjectId] = useState<string | null>(null)
+  const [projectNameDraft, setProjectNameDraft] = useState('')
+  // 新建会话选框：null 表示关闭；有值表示打开时的默认项。
+  const [createDefaults, setCreateDefaults] = useState<SessionCreateDefaults | null>(null)
   const [agentSearchOpen, setAgentSearchOpen] = useState(false)
   const [filterMenu, setFilterMenu] = useState<{ x: number; y: number } | null>(null)
   const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null)
@@ -392,11 +421,12 @@ export default function Sidebar({
     () =>
       filterBuckets(
         partitionConversations(conversations, assistants, {
-          defaultAssistantId: DEFAULT_ASSISTANT_ID
+          defaultAssistantId: DEFAULT_ASSISTANT_ID,
+          workspaceIds: workspaceMounts.map((mount) => mount.id)
         }),
         keyword
       ),
-    [conversations, assistants, keyword]
+    [conversations, assistants, keyword, workspaceMounts]
   )
 
   /**
@@ -557,7 +587,7 @@ export default function Sidebar({
             </button>
           ) : null}
         </div>
-        {groupId === null && topics.length > 0 ? (
+        {topics.length > 0 ? (
           <div className="side__topics">
             <button
               className="side__topics-head"
@@ -651,9 +681,16 @@ export default function Sidebar({
         <button
           className="side__search-add"
           type="button"
-          onClick={onCreate}
-          title="新建专题会话"
-          aria-label="新建专题会话"
+          onClick={() => {
+            if (onCreateSession) {
+              // 默认 Agent 跟随当前会话；没有则交给选框自己回退内置通用助手。
+              setCreateDefaults({ assistantId: defaultAgentId })
+            } else {
+              onCreate()
+            }
+          }}
+          title="新建会话（可选 Agent 与 Project）"
+          aria-label="新建会话"
         >
           <Icon name="plus" />
         </button>
@@ -988,21 +1025,210 @@ export default function Sidebar({
               </div>
             ) : null}
 
-            <div className="side__roster-head">
-              <span>全部智能体</span>
-              <span className="side__head-note">{visibleAgents.length}</span>
-            </div>
-            <ul className="side__plain">
-              {visibleAgents.map((assistant) => renderAgentRow(assistant))}
-              {visibleAgents.length === 0 ? (
-                <li className="side__empty">
-                  {agentKeyword !== '' ? '没有匹配的 Agent' : '还没有 Agent'}
-                </li>
-              ) : null}
-            </ul>
+            {groupView === 'flat' ? (
+              <ul className="side__plain">
+                {visibleAgents.map((assistant) => renderAgentRow(assistant))}
+                {visibleAgents.length === 0 ? (
+                  <li className="side__empty">
+                    {agentKeyword !== '' ? '没有匹配的 Agent' : '还没有 Agent'}
+                  </li>
+                ) : null}
+              </ul>
+            ) : (
+              <>
+                {/* 分组视图：只列未入组的 Agent，避免与上方小组重复 */}
+                {(() => {
+                  const grouped = new Set<string>()
+                  for (const group of groups) {
+                    for (const memberId of group.memberIds) {
+                      grouped.add(memberId)
+                    }
+                  }
+                  const loose = visibleAgents.filter((agent) => !grouped.has(agent.id))
+                  if (loose.length === 0) {
+                    return null
+                  }
+                  return (
+                    <>
+                      <div className="side__roster-head">
+                        <span>未入组</span>
+                        <span className="side__head-note">{loose.length}</span>
+                      </div>
+                      <ul className="side__plain">{loose.map((assistant) => renderAgentRow(assistant))}</ul>
+                    </>
+                  )
+                })()}
+              </>
+            )}
           </>
         ) : null}
       </section>
+
+      <section className="side__section">
+        <div className="side__head side__head--lg">
+          <button
+            className="side__head-btn"
+            type="button"
+            aria-expanded={projectsOpen}
+            title={projectsOpen ? '收起 Project' : '展开 Project'}
+            onClick={() => setProjectsOpen((value) => !value)}
+          >
+            <Icon
+              name="arrow-down"
+              className={`side__head-caret${projectsOpen ? ' is-open' : ''}`}
+              size={13}
+            />
+            <span className="side__head-title">Project</span>
+            <span className="side__head-note">{workspaceMounts.length}</span>
+          </button>
+          <div className="side__head-acts">
+            <button
+              className="side__head-act"
+              type="button"
+              aria-label="挂载本地文件夹"
+              title="挂载本地文件夹作为工作区"
+              onClick={() => void onAddProject?.()}
+            >
+              <Icon name="plus" size={13} />
+            </button>
+          </div>
+        </div>
+        {projectsOpen ? (
+        <ul className="side__plain">
+          {workspaceMounts.map((mount) => {
+            const chats = buckets.projectConversationsById[mount.id] ?? []
+            const closed = closedProjects[mount.id] === true
+            const renaming = renamingProjectId === mount.id
+            return (
+              <li key={mount.id} className="side__project">
+                <div className="side__project-head">
+                  <button
+                    className="side__project-toggle"
+                    type="button"
+                    aria-expanded={!closed}
+                    title={mount.rootPath}
+                    onClick={() =>
+                      setClosedProjects((prev) => ({ ...prev, [mount.id]: !closed }))
+                    }
+                  >
+                    <Icon
+                      name="arrow-down"
+                      className={`side__head-caret${closed ? '' : ' is-open'}`}
+                      size={12}
+                    />
+                    <span className="side__project-name">{mount.name}</span>
+                  </button>
+                  <span className="side__head-note">{chats.length}</span>
+                  <button
+                    className="side__pin"
+                    type="button"
+                    title="在该项目下新建会话"
+                    aria-label={`在 ${mount.name} 下新建会话`}
+                    onClick={() =>
+                      setCreateDefaults({
+                        assistantId: defaultAgentId,
+                        workspaceId: mount.id
+                      })
+                    }
+                  >
+                    ＋
+                  </button>
+                  <button
+                    className="side__pin"
+                    type="button"
+                    title="在右侧查看目录树"
+                    aria-label="查看目录树"
+                    onClick={() => onInspectProject?.(mount.id)}
+                  >
+                    <Icon name="folder" size={12} />
+                  </button>
+                  <button
+                    className="side__pin"
+                    type="button"
+                    title="重命名项目"
+                    aria-label="重命名项目"
+                    onClick={() => {
+                      setRenamingProjectId(mount.id)
+                      setProjectNameDraft(mount.name)
+                    }}
+                  >
+                    改名
+                  </button>
+                  <ConfirmButton
+                    className="workspace__remove"
+                    label="卸载"
+                    ariaLabel="取消挂载"
+                    title="仅取消挂载，不会删除本地原文件夹"
+                    confirmLabel="只取消挂载?"
+                    onConfirm={() => onUnmountProject?.(mount.id)}
+                  />
+                </div>
+                {renaming ? (
+                  <input
+                    className="side__rename-input"
+                    autoFocus
+                    value={projectNameDraft}
+                    onChange={(event) => setProjectNameDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        const name = projectNameDraft.trim()
+                        if (name !== '') {
+                          onRenameProject?.(mount.id, name)
+                        }
+                        setRenamingProjectId(null)
+                      }
+                      if (event.key === 'Escape') {
+                        setRenamingProjectId(null)
+                      }
+                    }}
+                    onBlur={() => setRenamingProjectId(null)}
+                  />
+                ) : null}
+                {closed ? null : (
+                  <ul className="side__list side__group-chats">
+                    {chats.map((conversation) => {
+                      const owner = assistants.find(
+                        (assistant) => assistant.id === conversation.assistantId
+                      )
+                      return (
+                        <li key={conversation.id} className="side__project-chat">
+                          {owner ? (
+                            <AgentAvatar
+                              agentId={owner.id}
+                              name={owner.name}
+                              avatar={owner.avatar ?? null}
+                              size={13}
+                            />
+                          ) : null}
+                          <SessionItem
+                            conversation={conversation}
+                            active={conversation.id === activeId}
+                            onSelect={() => onSelect(conversation.id)}
+                            onRemove={() => onRemove(conversation.id)}
+                            onRename={(title: string) =>
+                              onRenameConversation(conversation.id, title)
+                            }
+                          />
+                        </li>
+                      )
+                    })}
+                    {chats.length === 0 ? (
+                      <li className="side__empty">这个项目下还没有会话</li>
+                    ) : null}
+                  </ul>
+                )}
+              </li>
+            )
+          })}
+          {workspaceMounts.length === 0 ? (
+            <li className="side__empty">
+              还没有项目。点 ＋ 挂载一个本地文件夹（不复制、不删除原文件）。
+            </li>
+          ) : null}
+        </ul>
+        ) : null}
+      </section>
+
 
       {filterMenu ? (
         <>
@@ -1293,6 +1519,20 @@ export default function Sidebar({
           <span className="side__act-label">设置</span>
         </button>
       </div>
+
+      {createDefaults !== null ? (
+        <SessionCreatePopover
+          assistants={assistants}
+          mounts={workspaceMounts}
+          defaults={createDefaults}
+          onClose={() => setCreateDefaults(null)}
+          onConfirm={(choice) => {
+            setCreateDefaults(null)
+            onCreateSession?.(choice)
+          }}
+          onAddProject={async () => (await onAddProject?.()) ?? null}
+        />
+      ) : null}
     </aside>
   )
 }
