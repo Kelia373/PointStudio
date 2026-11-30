@@ -61,7 +61,7 @@ export function partitionConversations(
       groupChatsById[conversation.groupId] = list
       continue
     }
-    // 绑定到有效项目的专题会话只在 Project 下出现，不重复进 Agent 专题。
+    // 绑定到有效项目的专题会话只在 Project 下出现，且只挂在 Primary（workspaceIds[0]）下。
     if (
       workspaceSet !== null &&
       conversation.isHome !== true &&
