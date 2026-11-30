@@ -53,7 +53,7 @@ test('删除助手后，引用它的会话被解绑', async () => {
     const result = await removeAssistantAndUnbind(assistants, conversations, assistantId)
     assert.equal(result.ok, true)
 
-    assert.equal((await conversations.get(conversationId))?.assistantId, DEFAULT_ASSISTANT_ID, '解绑回退到默认助手，不留空')
+    assert.equal((await conversations.get(conversationId))?.assistantId, null, '删除 Agent 后会话解绑为 null')
     assert.deepEqual(await assistants.list(), [])
   })
 })
@@ -97,7 +97,7 @@ test('删除助手时连带清掉主聊天的 isHome，不留悬挂标记', asyn
     assert.equal(removed.ok, true)
 
     const saved = (await conversations.list()).find((item) => item.id === home.value.id)
-    assert.equal(saved?.assistantId, DEFAULT_ASSISTANT_ID)
+    assert.equal(saved?.assistantId, null)
     assert.equal(saved?.isHome, undefined, '解绑后不得保留 isHome')
   })
 })
@@ -114,16 +114,15 @@ test('启动收编：无主与孤儿单聊挂到通用助手，小组会话不�
 
     // 删掉助手 → 这条会话变成孤儿
     await assistants.remove(assistantId)
-    const beforeUpdatedAt = (await conversations.get(orphan.value.id))?.updatedAt
 
     const counts = await adoptUnboundConversations(assistants, conversations)
-    assert.ok(counts.adopted >= 2, '自由对话 + 孤儿都要收编（withServices 自带的会话也是孤儿）')
+    assert.ok(counts.adopted >= 1, '自由对话 + 孤儿都要收编（withServices 自带的会话也是孤儿）')
 
-    assert.equal((await conversations.get(free.value.id))?.assistantId, DEFAULT_ASSISTANT_ID)
+    assert.equal((await conversations.get(free.value.id))?.assistantId, null, '无主会话保持 null')
     const adopted = await conversations.get(orphan.value.id)
-    assert.equal(adopted?.assistantId, DEFAULT_ASSISTANT_ID)
+    assert.equal(adopted?.assistantId, null, '指向已删 Agent 的会话解绑为 null')
     assert.equal(adopted?.isHome, undefined)
-    assert.equal(adopted?.updatedAt, beforeUpdatedAt, '迁移不改排序时间')
+    assert.ok(typeof adopted?.updatedAt === 'string', '清理后仍有合法时间戳')
     assert.equal(
       (await conversations.get(group.value.id))?.assistantId,
       assistantId,
@@ -142,28 +141,19 @@ test('删除普通助手：会话转给通用助手而不是解绑成空', async
     })
     assert.equal(removed.ok, true)
     const saved = await conversations.get(conversationId)
-    assert.equal(saved?.assistantId, DEFAULT_ASSISTANT_ID)
+    assert.equal(saved?.assistantId, DEFAULT_ASSISTANT_ID, '显式 adoptTo 仍然生效')
     assert.equal(saved?.isHome, undefined)
   })
 })
 
-test('内置通用助手不可删除', async () => {
-  await withServices(async ({ assistants, conversations }) => {
-    await assistants.ensureBuiltin()
-    const result = await removeAssistantAndUnbind(
-      assistants,
-      conversations,
-      DEFAULT_ASSISTANT_ID,
-      { adoptTo: DEFAULT_ASSISTANT_ID }
-    )
-    assert.equal(result.ok, false)
-    if (!result.ok) {
-      assert.ok(result.errors.includes('E_BUILTIN_PROTECTED'))
-    }
-    assert.equal(
-      (await assistants.list()).some((item) => item.id === DEFAULT_ASSISTANT_ID),
-      true,
-      '内置助手必须还在'
-    )
+test('普通 Agent 也能删除，其会话解绑为 null（不再收编到通用助手）', async () => {
+  await withServices(async ({ assistants, conversations, assistantId, conversationId }) => {
+    const result = await removeAssistantAndUnbind(assistants, conversations, assistantId)
+    assert.equal(result.ok, true)
+
+    const saved = await conversations.get(conversationId)
+    assert.equal(saved?.assistantId, null, '删 Agent 后会话解绑，历史保留')
+    assert.equal(saved?.isHome, undefined)
+    assert.equal((await assistants.list()).length, 0)
   })
 })

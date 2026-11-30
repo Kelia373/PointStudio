@@ -184,7 +184,7 @@ test('branchConversation：自由对话继承模型参数，小组分叉落自�
     })
     assert.equal(branched.ok, true)
     if (!branched.ok) return
-    assert.equal(branched.value.assistantId, DEFAULT_ASSISTANT_ID)
+    assert.equal(branched.value.assistantId, null, '分叉自无主会话时保持 null')
     assert.equal(branched.value.model, 'deepseek-chat')
     assert.equal(branched.value.providerId, 'deepseek')
     assert.equal(branched.value.params?.temperature, 0.3)
@@ -206,7 +206,7 @@ test('branchConversation：自由对话继承模型参数，小组分叉落自�
     })
     assert.equal(fromGroup.ok, true)
     if (fromGroup.ok) {
-      assert.equal(fromGroup.value.assistantId, DEFAULT_ASSISTANT_ID)
+      assert.equal(fromGroup.value.assistantId, null, '小组会话分叉不带 adoptTo 时为空')
       assert.equal(fromGroup.value.groupId, null)
     }
   })
@@ -228,7 +228,7 @@ test('分叉带 adoptTo：小组 / 无主会话落到通用助手专题', async 
     )
     assert.equal(branched.ok, true)
     if (!branched.ok) return
-    assert.equal(branched.value.assistantId, DEFAULT_ASSISTANT_ID)
+    assert.equal(branched.value.assistantId, DEFAULT_ASSISTANT_ID, '显式 adoptTo 仍然生效')
     assert.equal(branched.value.groupId, null)
     assert.equal(branched.value.isHome, undefined)
 
@@ -245,7 +245,7 @@ test('分叉带 adoptTo：小组 / 无主会话落到通用助手专题', async 
     )
     assert.equal(fromGroup.ok, true)
     if (fromGroup.ok) {
-      assert.equal(fromGroup.value.assistantId, DEFAULT_ASSISTANT_ID)
+      assert.equal(fromGroup.value.assistantId, DEFAULT_ASSISTANT_ID, '显式 adoptTo 仍然生效')
       assert.equal(fromGroup.value.groupId, null)
     }
   })

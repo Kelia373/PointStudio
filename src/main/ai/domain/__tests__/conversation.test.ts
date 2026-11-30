@@ -6,6 +6,7 @@ import {
   DEFAULT_CONVERSATION_TITLE,
   TITLE_MAX_LENGTH,
   deriveTitle,
+  normalizeWorkspaceIds,
   validateTitle
 } from '../conversation.ts'
 
@@ -44,4 +45,26 @@ test('校验标题：合法输入去空白后返回', () => {
   if (result.ok) {
     assert.equal(result.value, '新会话')
   }
+})
+
+test('多工作区归一：去重、去空串、首位即 Primary', () => {
+  assert.deepEqual(normalizeWorkspaceIds(['w1', 'w2'], null), {
+    workspaceIds: ['w1', 'w2'],
+    workspaceId: 'w1'
+  })
+  assert.deepEqual(normalizeWorkspaceIds(['w1', '', 'w1', 'w2'], null), {
+    workspaceIds: ['w1', 'w2'],
+    workspaceId: 'w1'
+  })
+  // 旧数据只有 workspaceId 时补成数组
+  assert.deepEqual(normalizeWorkspaceIds(undefined, 'w9'), {
+    workspaceIds: ['w9'],
+    workspaceId: 'w9'
+  })
+  // 都空时两者都是空
+  assert.deepEqual(normalizeWorkspaceIds([], null), { workspaceIds: [], workspaceId: null })
+  assert.deepEqual(normalizeWorkspaceIds(undefined, undefined), {
+    workspaceIds: [],
+    workspaceId: null
+  })
 })

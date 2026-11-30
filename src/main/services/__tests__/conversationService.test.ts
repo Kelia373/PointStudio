@@ -10,7 +10,6 @@ import { JsonFileStore } from '../../data/fileStore.ts'
 import { ConversationService } from '../conversationService.ts'
 import type { Conversation, Message } from '../../ai/domain/conversation.ts'
 import { DEFAULT_CONVERSATION_TITLE } from '../../ai/domain/conversation.ts'
-import { DEFAULT_ASSISTANT_ID } from '../../ai/domain/assistant.ts'
 
 interface Harness {
   service: ConversationService
@@ -226,8 +225,8 @@ test('绑定与解绑助手', async () => {
 
     const unbound = await service.setAssistant(id, null)
     assert.equal(unbound.ok, true)
-    // 解绑不再产生裸对话：回退到默认助手。
-    assert.equal((await service.get(id))?.assistantId, DEFAULT_ASSISTANT_ID)
+    // 内置助手契约已移除：解绑就是 null（孤儿会话，由界面引导指派）。
+    assert.equal((await service.get(id))?.assistantId, null)
 
     const missing = await service.setAssistant('missing', 'x')
     assert.equal(missing.ok, false)
@@ -417,7 +416,7 @@ test('adoptMany：一次收编多条，不动 updatedAt，并清掉 isHome', asy
   })
 })
 
-test('读出口兜底：历史文件里的 assistantId: null 在内存层补成默认助手', async () => {
+test('读出口兜底：历史文件里的 assistantId: null 保持 null（不再回填内置助手）', async () => {
   await withService(async ({ dir, reopen }) => {
     const now = '2026-01-01T00:00:00.000Z'
     const legacy = {
@@ -431,8 +430,8 @@ test('读出口兜底：历史文件里的 assistantId: null 在内存层补成�
     const restarted = reopen()
     const list = await restarted.list()
     assert.equal(list.length, 1)
-    assert.equal(list[0].assistantId, DEFAULT_ASSISTANT_ID)
-    assert.equal((await restarted.get('c-legacy'))?.assistantId, DEFAULT_ASSISTANT_ID)
+    assert.equal(list[0].assistantId, null)
+    assert.equal((await restarted.get('c-legacy'))?.assistantId, null)
   })
 })
 
