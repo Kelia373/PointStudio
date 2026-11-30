@@ -346,3 +346,59 @@ export function computeGroupBenchStatus(
 
   return { state, memberCount: members.length, workingCount, disabledCount }
 }
+
+/** Agent Bench 三段快筛：全部（agent + group 混排）/ 只看 Agent / 只看小组。 */
+export type AgentBenchFilter = 'all' | 'agent' | 'group'
+
+export interface AgentBenchView {
+  /** 过滤后的 Agent 列表。 */
+  agents: AssistantDto[]
+  /** 过滤后的小组列表。 */
+  groups: AgentGroupDto[]
+  /** Agent id → 所属小组名（展平视图行尾微标用）。 */
+  groupNameByAgentId: Record<string, string>
+}
+
+/**
+ * Agent Bench 视图装配（纯函数）：
+ * - all：Agent 与小组都返回，渲染层同级混排；
+ * - agent：智能展平 —— 所有 Agent（含组内成员）扁平返回，小组为空；
+ * - group：只返回小组，Agent 为空（成员在小组卡片内展示）。
+ *
+ * keyword 同时过滤 Agent 名与小组名；展平视图保留组名映射，供行尾标注。
+ */
+export function buildAgentBenchView(
+  assistants: readonly AssistantDto[],
+  groups: readonly AgentGroupDto[],
+  filter: AgentBenchFilter,
+  keyword = ''
+): AgentBenchView {
+  const needle = keyword.trim().toLowerCase()
+  const groupNameByAgentId: Record<string, string> = {}
+  for (const group of groups) {
+    for (const memberId of group.memberIds) {
+      groupNameByAgentId[memberId] ??= group.name
+    }
+  }
+
+  const agents = assistants.filter(
+    (agent) => needle === '' || agent.name.toLowerCase().includes(needle)
+  )
+  const keptGroups = groups.filter(
+    (group) =>
+      needle === '' ||
+      group.name.toLowerCase().includes(needle) ||
+      group.memberIds.some((memberId) => {
+        const member = assistants.find((agent) => agent.id === memberId)
+        return member !== undefined && member.name.toLowerCase().includes(needle)
+      })
+  )
+
+  if (filter === 'agent') {
+    return { agents, groups: [], groupNameByAgentId }
+  }
+  if (filter === 'group') {
+    return { agents: [], groups: keptGroups, groupNameByAgentId }
+  }
+  return { agents, groups: keptGroups, groupNameByAgentId }
+}

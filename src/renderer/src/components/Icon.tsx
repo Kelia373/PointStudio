@@ -14,6 +14,9 @@ import download from '../assets/icons/download.svg?raw'
 import filter from '../assets/icons/filter.svg?raw'
 import folder from '../assets/icons/folder.svg?raw'
 import image from '../assets/icons/image.svg?raw'
+import panelLeft from '../assets/icons/panel-left.svg?raw'
+import chevronDown from '../assets/icons/chevron-down.svg?raw'
+import chartGantt from '../assets/icons/chart-no-axes-gantt.svg?raw'
 import moon from '../assets/icons/moon.svg?raw'
 import panelRight from '../assets/icons/panel-right.svg?raw'
 import pin from '../assets/icons/pin.svg?raw'
@@ -37,6 +40,9 @@ const PATHS = {
   user,
   folder,
   image,
+  'panel-left': panelLeft,
+  'chevron-down': chevronDown,
+  'chart-no-axes-gantt': chartGantt,
   download,
   filter,
   users,
