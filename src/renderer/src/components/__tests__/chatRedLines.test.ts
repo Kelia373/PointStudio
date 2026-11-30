@@ -112,3 +112,29 @@ test('缺工作区续跑必须显式传 workspaceId（防闭包陈旧死循环�
     '续跑必须把刚绑定的 workspaceId 显式传进去'
   )
 })
+
+test('Phase 2.5：渲染层不再合成内置助手（空态引导由界面负责）', () => {
+  const chat = source('../ChatPanel.tsx')
+  assert.equal(chat.includes('withBuiltinAssistant'), false, '不再在渲染层合成通用助手')
+  assert.equal(
+    /conversations\.create\(\{\s*assistantId: DEFAULT_ASSISTANT_ID,\s*isHome: true/.test(chat),
+    false,
+    '冷启动不再自动创建内置助手主聊天'
+  )
+
+  const sidebar = source('../Sidebar.tsx')
+  assert.ok(sidebar.includes('benchFilter'), 'Agent Bench 必须有三段快筛状态')
+  assert.ok(sidebar.includes('side__seg'), '三段快筛胶囊必须渲染')
+  assert.ok(sidebar.includes("benchFilter === 'agent'"), '展平模式必须存在')
+  assert.ok(sidebar.includes("benchFilter !== 'agent'"), '小组区块只在非展平模式显示')
+  assert.ok(sidebar.includes('role="separator"'), 'Agent Bench 与 Project 之间必须有分隔条')
+  assert.ok(sidebar.includes('clampSidebarRatio'), '分隔条高度必须夹在安全区间')
+  assert.ok(sidebar.includes('onDoubleClick'), '分隔条必须支持双击复位')
+})
+
+test('Phase 2.5：三枚标准 Lucide 图标已注册', () => {
+  const icon = source('../Icon.tsx')
+  for (const name of ['panel-left', 'chevron-down', 'chart-no-axes-gantt']) {
+    assert.ok(icon.includes(name), `Icon 必须注册 ${name}`)
+  }
+})
