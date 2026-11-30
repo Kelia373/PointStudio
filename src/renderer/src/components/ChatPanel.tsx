@@ -1333,7 +1333,8 @@ export default function ChatPanel() {
   const composerModelPolicy = resolveConversationComposerPolicy({
     assistantId: activeConversation?.assistantId ?? null,
     groupId: activeConversation?.groupId ?? null,
-    // 全员归属：无主的旧会话也按通用助手锁模型，不再有第二套自由切模型的输入栏。
+    // 未归属会话（Agent 被删）仍锁一个默认模型，避免下一轮「没有模型可用」；
+    // 这不代表存在内置助手——那个 id 已不再被创建，用户指派 Agent 后即按新 Agent 的模型走。
     defaultAssistantId: DEFAULT_ASSISTANT_ID
   })
   const permissionMode = boundAssistant?.permissionMode ?? 'smart'
