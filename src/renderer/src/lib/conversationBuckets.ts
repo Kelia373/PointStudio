@@ -46,7 +46,6 @@ export function partitionConversations(
   const knownAgents = new Set(assistants.map((assistant) => assistant.id))
   const fallback = options.defaultAssistantId
   const orphanConversations: ConversationDto[] = []
-  const freeChats: ConversationDto[] = []
   const agentHomeById: Record<string, ConversationDto | null> = {}
   const agentTopicsById: Record<string, ConversationDto[]> = {}
   const groupChatsById: Record<string, ConversationDto[]> = {}
@@ -85,7 +84,6 @@ export function partitionConversations(
       // 宁可回自由对话桶让它可见，也不能塞进一个查不到的桶里凭空消失。
       if (fallback === undefined || !knownAgents.has(fallback)) {
         orphanConversations.push(conversation)
-        freeChats.push(conversation)
         continue
       }
       // 收编模式：没有归属就落到兜底 Agent 的专题，不再制造无主会话。
@@ -124,10 +122,17 @@ export function partitionConversations(
   for (const list of Object.values(projectConversationsById)) {
     list.sort(byUpdatedDesc)
   }
-  freeChats.sort(byUpdatedDesc)
   orphanConversations.sort(byUpdatedDesc)
 
-  return { orphanConversations, freeChats, agentHomeById, agentTopicsById, groupChatsById, projectConversationsById }
+  return {
+    orphanConversations,
+    // 同一份数组：老调用方读 freeChats 与读 orphanConversations 完全等价。
+    freeChats: orphanConversations,
+    agentHomeById,
+    agentTopicsById,
+    groupChatsById,
+    projectConversationsById
+  }
 }
 
 /** 找某个 Agent 的主聊天；忽略小组会话，多条时取最新。 */

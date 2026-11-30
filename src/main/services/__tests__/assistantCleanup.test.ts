@@ -11,6 +11,7 @@ import { ConversationService } from '../conversationService.ts'
 import { removeAssistantAndUnbind, adoptUnboundConversations } from '../assistantCleanup.ts'
 import { DEFAULT_ASSISTANT_ID, type Assistant } from '../../ai/domain/assistant.ts'
 import type { Conversation, Message } from '../../ai/domain/conversation.ts'
+import { partitionConversations } from '../../../renderer/src/lib/conversationBuckets.ts'
 
 async function withServices(
   run: (ctx: {
@@ -155,5 +156,47 @@ test('普通 Agent 也能删除，其会话解绑为 null（不再收编到通�
     assert.equal(saved?.assistantId, null, '删 Agent 后会话解绑，历史保留')
     assert.equal(saved?.isHome, undefined)
     assert.equal((await assistants.list()).length, 0)
+  })
+})
+
+test('删掉最后一个 Agent：历史会话解绑为 null，并落进侧栏会渲染的桶', async () => {
+  // 走真实的删 Agent 入口（不带 adoptTo）：会话必须解绑，而不是被收编到一个已不存在的 id。
+  await withServices(async ({ assistants, conversations, assistantId, conversationId }) => {
+    await conversations.appendMessage(conversationId, { role: 'user', content: '历史不能丢' })
+
+    const removed = await removeAssistantAndUnbind(assistants, conversations, assistantId)
+    assert.equal(removed.ok, true)
+    assert.deepEqual(await assistants.list(), [], '删完就没有任何 Agent 了')
+
+    const saved = await conversations.get(conversationId)
+    assert.equal(saved?.assistantId, null, '解绑为 null，不指向已不存在的内置 id')
+    assert.equal((await conversations.listMessages(conversationId)).length, 1, '历史消息一条不少')
+
+    // 关键：必须落进侧栏真正渲染的那个桶，而不是没人渲染的角落。
+    const buckets = partitionConversations(await conversations.list(), await assistants.list())
+    assert.deepEqual(
+      buckets.orphanConversations.map((item) => item.id),
+      [conversationId],
+      '孤儿会话进 orphanConversations（侧栏「未归属会话」分区渲染它）'
+    )
+    assert.deepEqual(buckets.orphanConversations, buckets.freeChats, 'freeChats 是同一个数组')
+    assert.deepEqual(buckets.agentTopicsById, {}, '不存在幽灵 Agent 桶')
+    assert.deepEqual(buckets.projectConversationsById, {})
+  })
+})
+
+test('残留内置助手 id 的脏会话也落进可见的未归属分区', async () => {
+  await withServices(async ({ assistants, conversations }) => {
+    const stale = await conversations.create({
+      assistantId: '00000000-0000-4000-8000-000000000001'
+    })
+    assert.equal(stale.ok, true)
+    if (!stale.ok) return
+
+    const buckets = partitionConversations(await conversations.list(), await assistants.list())
+    assert.ok(
+      buckets.orphanConversations.some((item) => item.id === stale.value.id),
+      '残留内置 id 的会话必须可见'
+    )
   })
 })

@@ -65,11 +65,11 @@ export interface AdoptCounts {
 }
 
 /**
- * 启动时的孤儿清理：把「指向已删除 Agent」的会话解绑为 `null`。
+ * 启动时的**历史脏数据自愈**：把「指向已删除 Agent」或「残留内置助手 id」的会话解绑为 `null`。
  *
- * 无主 = `assistantId` 为空，或指向一个已经不存在的 Agent（删号留下的孤儿）。
+ * 它不是业务收编：不再创建默认助手，也不把会话挂到任何「兜底 Agent」上——
+ * 只把无效归属清成 null，让侧栏「未归属会话」分区把它们显示出来、由用户重新指派。
  * 小组会话一律不动：它们的归属是小组成员。
- * 不再自动创建 / 收编到「通用助手」——内置助手契约已移除，孤儿会话由界面引导指派。
  */
 export async function adoptUnboundConversations(
   assistants: AssistantService,
