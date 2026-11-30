@@ -45,7 +45,6 @@ import {
   loadSidebarRatio,
   saveSidebarRatio
 } from '../lib/sidebarSplit'
-import { DEFAULT_ASSISTANT_ID } from '../../../shared/types/ipc.ts'
 import { registry } from '../runtime/registry'
 import { Overridable, Slot, useRegistryVersion } from '../runtime/SlotRenderer'
 import Icon from './Icon'
@@ -432,7 +431,8 @@ export default function Sidebar({
     () =>
       filterBuckets(
         partitionConversations(conversations, assistants, {
-          defaultAssistantId: DEFAULT_ASSISTANT_ID,
+          // 不再传 defaultAssistantId：内置助手已移除，孤儿会话直接进「未归属会话」分区，
+          // 不再被静默归到某个不存在的 Agent 名下。
           workspaceIds: workspaceMounts.map((mount) => mount.id)
         }),
         keyword
