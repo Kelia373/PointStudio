@@ -138,3 +138,29 @@ test('Phase 2.5：三枚标准 Lucide 图标已注册', () => {
     assert.ok(icon.includes(name), `Icon 必须注册 ${name}`)
   }
 })
+
+test('P0 红线：删 Agent 路径不得再收编到内置助手；孤儿分区必须有渲染点', () => {
+  // 1. 删除路径不得把会话 adopt 到已不再创建的内置 id（本轮 P0 的原样回归）。
+  const ipc = source('../../../../main/ipc/assistant.ts')
+  assert.equal(ipc.includes('adoptTo'), false, '删 Agent 不得再传 adoptTo')
+  assert.equal(
+    ipc.includes('DEFAULT_ASSISTANT_ID'),
+    false,
+    '删 Agent 路径不应再引用内置助手 id'
+  )
+
+  // 2. 孤儿会话必须真的被渲染，否则等于静默丢弃。
+  const sidebar = source('../Sidebar.tsx')
+  assert.ok(
+    /buckets\.orphanConversations\.length > 0/.test(sidebar),
+    '侧栏必须以「orphanConversations 非空」为渲染条件（不是被写死的 false）'
+  )
+  assert.ok(
+    sidebar.includes('orphanConversations.map'),
+    '未归属会话必须逐条渲染（SessionItem）'
+  )
+  assert.ok(
+    sidebar.includes('未归属会话'),
+    '未归属会话分区必须有标题，用户才知道这些会话为什么在这里'
+  )
+})

@@ -192,5 +192,16 @@ export function filterBuckets(
     }
   }
 
-  return { ...buckets, agentTopicsById, groupChatsById, projectConversationsById }
+  // 未归属会话也要参与搜索：否则用户搜一个明确记得的标题却什么都搜不到。
+  const orphanConversations = buckets.orphanConversations.filter(match)
+
+  return {
+    ...buckets,
+    agentTopicsById,
+    groupChatsById,
+    projectConversationsById,
+    orphanConversations,
+    // 别名必须一起换，否则两份数据又漂移了。
+    freeChats: orphanConversations
+  }
 }

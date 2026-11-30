@@ -246,3 +246,19 @@ test('多工作区：只按 Primary 归属，附挂的 w2 下看不到（语义�
   )
   assert.equal(buckets.projectConversationsById.w2, undefined, '附挂项目下不重复出现')
 })
+
+test('filterBuckets：未归属会话也要参与搜索（且别名同源）', () => {
+  const buckets = partitionConversations(
+    [
+      { id: 'c-keep', title: '写得好的文档', assistantId: null, updatedAt: '2026-01-02T00:00:00.000Z' } as never,
+      { id: 'c-drop', title: '别的东西', assistantId: null, updatedAt: '2026-01-01T00:00:00.000Z' } as never
+    ],
+    [] as never
+  )
+  const filtered = filterBuckets(buckets, '文档')
+  assert.deepEqual(
+    filtered.orphanConversations.map((item: { id: string }) => item.id),
+    ['c-keep']
+  )
+  assert.deepEqual(filtered.freeChats, filtered.orphanConversations, '别名必须一起换')
+})
