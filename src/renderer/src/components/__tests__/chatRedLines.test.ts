@@ -97,7 +97,13 @@ test('Phase 1.5 侧栏结构性红线（这几条都曾被走查打回过）', (
   assert.equal(sidebar.includes('roster-head">\n                  <span>全部智能体'), false)
   // P1：新建会话默认 Agent 跟随当前会话
   assert.ok(sidebar.includes('const defaultAgentId'), '必须有 defaultAgentId')
-  assert.ok(sidebar.includes('DEFAULT_ASSISTANT_ID'), '缺省回退通用助手')
+  // 契约已变为「内置助手不存在」：默认值只能是当前会话的 Agent，缺失就留空由选框要求必选，
+  // 不允许再回退到 DEFAULT_ASSISTANT_ID（那会把会话挂到一个不存在的 Agent 上）。
+  assert.equal(
+    /defaultAgentId[\s\S]{0,160}DEFAULT_ASSISTANT_ID/.test(sidebar),
+    false,
+    'defaultAgentId 不得回退到内置助手 id'
+  )
 })
 
 test('缺工作区续跑必须显式传 workspaceId（防闭包陈旧死循环）', () => {
