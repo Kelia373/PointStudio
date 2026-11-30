@@ -28,6 +28,9 @@ function toConversationDto(conversation: Conversation): ConversationDto {
     title: conversation.title,
     assistantId: conversation.assistantId,
     ...(conversation.workspaceId !== undefined ? { workspaceId: conversation.workspaceId } : {}),
+    ...(conversation.workspaceIds && conversation.workspaceIds.length > 0
+      ? { workspaceIds: conversation.workspaceIds }
+      : {}),
     ...(conversation.model ? { model: conversation.model } : {}),
     ...(conversation.providerId ? { providerId: conversation.providerId } : {}),
     ...(conversation.groupId ? { groupId: conversation.groupId } : {}),
@@ -167,6 +170,26 @@ export function registerConversationIpc(options: ConversationIpcOptions): void {
         return { ok: false, code: 'E_BAD_INPUT' }
       }
       const result = await service.setWorkspace(id, workspaceId)
+      return result.ok
+        ? { ok: true, value: toConversationDto(result.value) }
+        : { ok: false, code: result.errors[0] ?? 'E_UNKNOWN' }
+    }
+  )
+
+  ipcMain.handle(
+    CONVERSATION_CHANNELS.setWorkspaces,
+    async (_event, id: unknown, workspaceIds: unknown): Promise<IpcResult<ConversationDto>> => {
+      if (typeof id !== 'string' || !isUuid(id)) {
+        return { ok: false, code: 'E_BAD_INPUT' }
+      }
+      if (
+        !Array.isArray(workspaceIds) ||
+        workspaceIds.length > 8 ||
+        !workspaceIds.every((item) => typeof item === 'string' && isUuid(item))
+      ) {
+        return { ok: false, code: 'E_BAD_INPUT' }
+      }
+      const result = await service.setWorkspaces(id, workspaceIds as string[])
       return result.ok
         ? { ok: true, value: toConversationDto(result.value) }
         : { ok: false, code: result.errors[0] ?? 'E_UNKNOWN' }

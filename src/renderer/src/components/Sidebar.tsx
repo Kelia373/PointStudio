@@ -154,9 +154,9 @@ export default function Sidebar({
 }) {
   const [keyword, setKeyword] = useState('')
   // 新建会话时的默认 Agent：跟随当前打开的会话，没有就用内置通用助手。
+  // 内置助手契约已移除：默认跟随当前会话的 Agent，没有就留空由选框要求必选。
   const defaultAgentId =
-    conversations.find((conversation) => conversation.id === activeId)?.assistantId ??
-    DEFAULT_ASSISTANT_ID
+    conversations.find((conversation) => conversation.id === activeId)?.assistantId ?? undefined
   const [moreOpen, setMoreOpen] = useState(false)
   // 固定到侧栏的功能；未固定的收进「更多」。缺省值来自页面自身的 defaultPinned。
   const [pinned, setPinned] = useState<Record<string, boolean>>({})

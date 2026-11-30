@@ -125,6 +125,12 @@ const conversations: ConversationBridge = {
       id,
       workspaceId
     ) as Promise<IpcResult<ConversationDto>>,
+  setWorkspaces: (id: string, workspaceIds: string[]): Promise<IpcResult<ConversationDto>> =>
+    ipcRenderer.invoke(
+      CONVERSATION_CHANNELS.setWorkspaces,
+      id,
+      workspaceIds
+    ) as Promise<IpcResult<ConversationDto>>,
   setModel: (
     id: string,
     patch: { model?: string | null; params?: ConversationParamsDto }
