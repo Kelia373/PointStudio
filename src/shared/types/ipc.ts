@@ -180,6 +180,11 @@ export interface ConversationDto {
   workspaceId?: string | null
   /** 多工作区挂载集（有序去重）：索引 0 为 Primary（读写），其余为附挂只读参考。 */
   workspaceIds?: string[]
+  /**
+   * 语义说明（重要）：`workspaceIds` 只影响「这一次会话能读哪些目录」，
+   * **不影响归属**。会话在侧栏 Project 区只出现在 Primary（`workspaceIds[0] ?? workspaceId`）下，
+   * 不会因为附挂了 w2 就同时出现在 w2 项目里。
+   */
   /** 会话级模型覆盖；缺省表示跟随助手 / 全局默认。 */
   model?: string | null
   /** 会话级服务商覆盖；缺省表示跟随助手绑定 / 全局默认。 */

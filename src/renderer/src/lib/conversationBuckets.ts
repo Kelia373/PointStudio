@@ -6,6 +6,9 @@ import type { AssistantDto, ConversationDto } from '../../../shared/types/ipc.ts
 
 export interface ConversationBuckets {
   /** 旧自由对话桶：仅在未传 `defaultAssistantId` 时使用（兼容老调用方与老测试）。 */
+  /** 未归属会话：assistantId 为 null 或指向已删 Agent。侧栏必须渲染这一桶，否则会话会静默消失。 */
+  orphanConversations: ConversationDto[]
+  /** 旧自由对话桶（保留字段以兼容老调用方，与 orphanConversations 内容一致）。 */
   freeChats: ConversationDto[]
   /** 每个 Agent 当前唯一的主聊天（isHome === true && 非小组）。 */
   agentHomeById: Record<string, ConversationDto | null>
@@ -42,6 +45,7 @@ export function partitionConversations(
 ): ConversationBuckets {
   const knownAgents = new Set(assistants.map((assistant) => assistant.id))
   const fallback = options.defaultAssistantId
+  const orphanConversations: ConversationDto[] = []
   const freeChats: ConversationDto[] = []
   const agentHomeById: Record<string, ConversationDto | null> = {}
   const agentTopicsById: Record<string, ConversationDto[]> = {}
@@ -80,6 +84,7 @@ export function partitionConversations(
       // 兜底 Agent 自己都不存在时（停止收编 / assistants.json 损坏），
       // 宁可回自由对话桶让它可见，也不能塞进一个查不到的桶里凭空消失。
       if (fallback === undefined || !knownAgents.has(fallback)) {
+        orphanConversations.push(conversation)
         freeChats.push(conversation)
         continue
       }
@@ -120,8 +125,9 @@ export function partitionConversations(
     list.sort(byUpdatedDesc)
   }
   freeChats.sort(byUpdatedDesc)
+  orphanConversations.sort(byUpdatedDesc)
 
-  return { freeChats, agentHomeById, agentTopicsById, groupChatsById, projectConversationsById }
+  return { orphanConversations, freeChats, agentHomeById, agentTopicsById, groupChatsById, projectConversationsById }
 }
 
 /** 找某个 Agent 的主聊天；忽略小组会话，多条时取最新。 */

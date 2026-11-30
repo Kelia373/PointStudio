@@ -6268,3 +6268,8 @@ select:focus {
 .side__splitter:active {
   background: var(--line-strong);
 }
+
+/* 未归属会话分区（Agent 被删后留下的会话） */
+.side__orphans {
+  margin-top: var(--sp-2);
+}

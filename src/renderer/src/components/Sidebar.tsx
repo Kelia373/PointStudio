@@ -1062,6 +1062,31 @@ export default function Sidebar({
               </div>
             ) : null}
 
+            {buckets.orphanConversations.length > 0 ? (
+              <div className="side__orphans">
+                <div className="side__roster-head">
+                  <span>未归属会话</span>
+                  <span className="side__head-note">{buckets.orphanConversations.length}</span>
+                </div>
+                <ul className="side__list">
+                  {buckets.orphanConversations.map((conversation) => (
+                    <li key={conversation.id}>
+                      <SessionItem
+                        conversation={conversation}
+                        active={conversation.id === activeId}
+                        onSelect={() => onSelect(conversation.id)}
+                        onRemove={() => onRemove(conversation.id)}
+                        onRename={(title: string) => onRenameConversation(conversation.id, title)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                <p className="side__group-hint">
+                  这些会话的 Agent 已被删除：点开会话后可在顶栏指派一个新 Agent。
+                </p>
+              </div>
+            ) : null}
+
             {benchFilter === 'agent' ? (
               <ul className="side__plain">
                 {visibleAgents.map((assistant) => renderAgentRow(assistant))}
