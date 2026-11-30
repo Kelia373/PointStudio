@@ -6,6 +6,7 @@ import {
   DEFAULT_CONVERSATION_TITLE,
   deriveMessageTitle,
   isMessageRole,
+  normalizeWorkspaceIds,
   validateConversationParams,
   validateMessageContent,
   validateModelId,
@@ -22,7 +23,6 @@ import type {
   AttachedFileRefDto,
   MessageImageDto
 } from '../../shared/types/ipc.ts'
-import { DEFAULT_ASSISTANT_ID } from '../ai/domain/assistant.ts'
 import type { JsonFileStore } from '../data/fileStore.ts'
 
 export type ServiceResult<T> = { ok: true; value: T } | { ok: false; errors: string[] }
@@ -36,6 +36,8 @@ export interface CreateConversationInput {
   title?: string
   assistantId?: string | null
   workspaceId?: string | null
+  /** 多工作区（优先于 workspaceId）：首位为 Primary 主工作区。 */
+  workspaceIds?: string[]
   groupId?: string | null
   isHome?: boolean
 }
@@ -64,14 +66,20 @@ export const MAX_IMAGES_PER_MESSAGE = 6
 export const MAX_FILES_PER_MESSAGE = 6
 
 /**
- * 读出口兜底：历史文件里可能还留着 `assistantId: null`（旧契约），
- * 内存层统一补成默认助手，避免 `null` 混进 `assistantId: string` 的类型假设。
+ * 读出口兜底：历史文件里可能留着空串，统一归一为 `null`（已解绑）。
+ * 不再回填「通用助手」——内置助手契约已移除，会话允许是孤儿。
  */
 function withAssistant(item: Conversation): Conversation {
   if (typeof item.assistantId === 'string' && item.assistantId !== '') {
     return item
   }
-  return { ...item, assistantId: DEFAULT_ASSISTANT_ID }
+  return { ...item, assistantId: null }
+}
+
+/** 读出口多工作区归一：旧数据只有 workspaceId 时补成 workspaceIds[0]。 */
+function withWorkspaces(item: Conversation): Conversation {
+  const normalized = normalizeWorkspaceIds(item.workspaceIds, item.workspaceId)
+  return { ...item, workspaceIds: normalized.workspaceIds, workspaceId: normalized.workspaceId }
 }
 
 export class ConversationService {
@@ -95,12 +103,13 @@ export class ConversationService {
     return [...items]
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .map(withAssistant)
+      .map(withWorkspaces)
   }
 
   async get(id: string): Promise<Conversation | null> {
     const items = await this.conversations.readAll()
     const found = items.find((item) => item.id === id)
-    return found === undefined ? null : withAssistant(found)
+    return found === undefined ? null : withWorkspaces(withAssistant(found))
   }
 
   async create(input: CreateConversationInput = {}): Promise<ServiceResult<Conversation>> {
@@ -117,12 +126,19 @@ export class ConversationService {
       title = checked.value
     }
 
+    // 多工作区优先（首位为 Primary）；没传就回落到单值 workspaceId。
+    const workspaces = normalizeWorkspaceIds(input.workspaceIds, input.workspaceId)
     const now = this.deps.now()
     const conversation: Conversation = {
       id: this.deps.newId(),
       title,
-      assistantId: input.assistantId || DEFAULT_ASSISTANT_ID,
-      workspaceId: input.workspaceId ?? null,
+      // 内置助手契约已移除：不传就是未绑定（null），由界面引导用户指派。
+      assistantId:
+        typeof input.assistantId === 'string' && input.assistantId !== ''
+          ? input.assistantId
+          : null,
+      workspaceId: workspaces.workspaceId,
+      ...(workspaces.workspaceIds.length > 0 ? { workspaceIds: workspaces.workspaceIds } : {}),
       groupId: input.groupId ?? null,
       ...(input.isHome === true ? { isHome: true } : {}),
       createdAt: now,
@@ -165,48 +181,21 @@ export class ConversationService {
     return { ok: true, value: updated }
   }
 
-  /** 绑定（或解绑）助手。assistantId 为 null 表示退回裸对话。 */
   /**
    * 绑定 / 解绑工作区：传 `null` 表示不挂本地目录。
-   * 只改会话记录，不碰 `assistantId` 与主聊天标记。
+   * 单值兼容入口，等价于 setWorkspaces(workspaceId ? [workspaceId] : [])。
    */
   async setWorkspace(id: string, workspaceId: string | null): Promise<ServiceResult<Conversation>> {
-    const items = await this.conversations.readAll()
-    const index = items.findIndex((item) => item.id === id)
-    if (index < 0) {
-      return { ok: false, errors: ['E_NOT_FOUND'] }
-    }
-    const updated: Conversation = {
-      ...items[index],
-      workspaceId: workspaceId ?? null,
-      updatedAt: this.deps.now()
-    }
-    items[index] = updated
-    await this.conversations.writeAll(items)
-    return { ok: true, value: updated }
+    return this.setWorkspaces(id, workspaceId === null || workspaceId === '' ? [] : [workspaceId])
   }
 
-  /**
-   * 卸载工作区时批量解绑：把归属该工作区的会话置回 `null`。
-   * 不动 `updatedAt`——解绑是后台整理，不该让侧栏时间排序整体跳动。
-   */
+  /** 旧入口的兼容包装：卸载工作区时级联清理所有会话的多工作区挂载。 */
   async clearWorkspace(workspaceId: string): Promise<number> {
-    const items = await this.conversations.readAll()
-    let changed = 0
-    for (let index = 0; index < items.length; index += 1) {
-      if (items[index].workspaceId === workspaceId) {
-        items[index] = { ...items[index], workspaceId: null }
-        changed += 1
-      }
-    }
-    if (changed > 0) {
-      await this.conversations.writeAll(items)
-    }
-    return changed
+    return this.detachWorkspaceEverywhere(workspaceId)
   }
 
   /**
-   * 换绑助手。传 `null` 或空串不是「解绑成裸对话」，而是**回退到默认助手**；
+   * 换绑助手。传 `null` 或空串表示**解绑为孤儿会话**（Agent 被删后的正常状态）；
    * 归属真正变化时清掉主聊天标记，避免悬挂。
    */
   async setAssistant(id: string, assistantId: string | null): Promise<ServiceResult<Conversation>> {
@@ -217,7 +206,8 @@ export class ConversationService {
     }
 
     const previous = items[index]
-    const nextAssistantId = assistantId || DEFAULT_ASSISTANT_ID
+    const nextAssistantId =
+      typeof assistantId === 'string' && assistantId !== '' ? assistantId : null
     const updated: Conversation = {
       ...previous,
       assistantId: nextAssistantId,
@@ -230,6 +220,58 @@ export class ConversationService {
     items[index] = updated
     await this.conversations.writeAll(items)
     return { ok: true, value: updated }
+  }
+
+  /**
+   * 换绑多工作区：首位为 Primary（读写），其余为附挂只读。
+   * 空数组表示解绑全部；`workspaceId` 始终与 `workspaceIds[0]` 保持一致。
+   */
+  async setWorkspaces(id: string, workspaceIds: readonly string[]): Promise<ServiceResult<Conversation>> {
+    const items = await this.conversations.readAll()
+    const index = items.findIndex((item) => item.id === id)
+    if (index < 0) {
+      return { ok: false, errors: ['E_NOT_FOUND'] }
+    }
+    const normalized = normalizeWorkspaceIds(workspaceIds, null)
+    const updated: Conversation = {
+      ...items[index],
+      workspaceId: normalized.workspaceId,
+      workspaceIds: normalized.workspaceIds,
+      updatedAt: this.deps.now()
+    }
+    items[index] = updated
+    await this.conversations.writeAll(items)
+    return { ok: true, value: updated }
+  }
+
+  /**
+   * 卸载工作区时级联清理：从所有会话的 workspaceIds 里剔除该 id，
+   * 若剔除的是 Primary，后续附挂自动递补（空则两者都置空）。不动 updatedAt。
+   */
+  async detachWorkspaceEverywhere(workspaceId: string): Promise<number> {
+    const items = await this.conversations.readAll()
+    let changed = 0
+    for (let index = 0; index < items.length; index += 1) {
+      const item = items[index]
+      const current = normalizeWorkspaceIds(item.workspaceIds, item.workspaceId)
+      if (!current.workspaceIds.includes(workspaceId)) {
+        continue
+      }
+      const remaining = current.workspaceIds.filter((id) => id !== workspaceId)
+      const next = normalizeWorkspaceIds(remaining, null)
+      items[index] = {
+        ...item,
+        workspaceId: next.workspaceId,
+        ...(next.workspaceIds.length > 0
+          ? { workspaceIds: next.workspaceIds }
+          : { workspaceIds: [] })
+      }
+      changed += 1
+    }
+    if (changed > 0) {
+      await this.conversations.writeAll(items)
+    }
+    return changed
   }
 
   /** 批量收编：一次读盘、一次写盘，避免启动迁移退化成 O(n²)。 */

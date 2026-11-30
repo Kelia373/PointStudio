@@ -3,8 +3,7 @@
 // 备份是「带走数据」的唯一保证，所以格式必须自带版本号：
 // 将来格式变了，旧程序读到新文件要明确拒绝，而不是读到一半写坏。
 import type { Assistant } from './assistant.ts'
-import { DEFAULT_ASSISTANT_ID } from './assistant.ts'
-import type { Conversation, Message } from './conversation.ts'
+import { normalizeWorkspaceIds, type Conversation, type Message } from './conversation.ts'
 import type { WorkspaceMount } from './workspaceMount.ts'
 
 export const BACKUP_VERSION = 1
@@ -58,12 +57,25 @@ function isConversation(value: unknown): value is Conversation {
  * 旧备份（v1）允许会话 `assistantId` 为 `null`（裸聊天）。运行时契约已收紧为必填，
  * 所以导入时统一归一到默认助手，避免把 `null` 混进内存击穿类型。
  */
+/**
+ * 旧备份反序列化归一：保留原始 assistantId（缺省视为 `null` 已解绑）。
+ * 不再强塞「通用助手」——内置助手契约已移除。
+ */
 function normalizeConversation(value: Conversation): Conversation {
-  const raw = value.assistantId as string | null
-  if (typeof raw === 'string' && raw !== '') {
-    return value
+  const raw = value.assistantId as string | null | undefined
+  const assistantId = typeof raw === 'string' && raw !== '' ? raw : null
+  const workspaces = normalizeWorkspaceIds(value.workspaceIds, value.workspaceId)
+  const { workspaceId: _drop, ...rest } = value
+  return {
+    ...rest,
+    assistantId,
+    // 只有真的有挂载时才写这两个字段，保持「无挂载的旧备份导出→解析」字节级不变。
+    ...(workspaces.workspaceIds.length > 0
+      ? { workspaceId: workspaces.workspaceId, workspaceIds: workspaces.workspaceIds }
+      : value.workspaceId !== undefined
+        ? { workspaceId: null }
+        : {})
   }
-  return { ...value, assistantId: DEFAULT_ASSISTANT_ID }
 }
 
 /** 目录挂载登记的形状校验：字段全是纯 JSON，缺一个就当脏数据拒收。 */
