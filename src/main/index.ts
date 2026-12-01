@@ -26,6 +26,11 @@ import { registerConversationIpc } from './ipc/conversation.ts'
 import { registerSettingsIpc } from './ipc/settings.ts'
 import { registerProvidersIpc } from './ipc/providers.ts'
 import { registerAgentIpc } from './ipc/agent.ts'
+import { registerCliIpc } from './ipc/cli.ts'
+import { CliRunService } from './services/cliRunService.ts'
+import { startCli } from './ai/cli/ptyHost.ts'
+import { startHookServer } from './ai/cli/hookServer.ts'
+import { installHooks, commandCodeSettingsPath } from './ai/cli/hookInstall.ts'
 import { registerBackupIpc } from './ipc/backup.ts'
 import { registerAttachmentsIpc } from './ipc/attachments.ts'
 import { AttachmentService } from './services/attachmentService.ts'
@@ -63,6 +68,9 @@ if (process.platform === 'win32') {
 // 这个文件只做三件事：创建窗口、加载页面、处理平台生命周期。
 // 它是组合根：负责把内核目录接起来（注册通道、注入存储与凭据），但自己不含业务逻辑。
 
+// 主窗口引用：CLI 事件要推给它。只存一处，避免各处自己找窗口。
+let mainWindow: BrowserWindow | null = null
+
 function createWindow(): void {
   // 开发态/打包态都先解析一次图标；找不到就退回 Electron 默认图标。
   const iconPath = resolveAppIconPath({
@@ -89,6 +97,14 @@ function createWindow(): void {
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false
+    }
+  })
+
+  // 主窗口引用留给 CLI 事件推送用；窗口关掉就清空，避免往已销毁的窗口发。
+  mainWindow = window
+  window.on('closed', () => {
+    if (mainWindow === window) {
+      mainWindow = null
     }
   })
 
@@ -450,6 +466,30 @@ void app.whenReady().then(async () => {
   const mcpConnections = new McpConnections(tools)
   registerMcpIpc({ connections: mcpConnections })
   app.on('before-quit', () => mcpConnections.removeAll())
+
+  // CLI 引擎：与 ChatProvider 并列的第二条执行引擎。
+  // 装在这里而不是 services/ 里，是为了让「用哪条引擎」成为装配层的决定——
+  // 内核目录里不出现 if (isCli) 这种分叉。
+  const cliRun = new CliRunService({
+    startCli: (config, runOptions) =>
+      startCli(config, runOptions, (program, args, spawnOptions) =>
+        // 延迟 require：只有真正要跑 CLI 时才加载原生模块，
+        // 没装或编不过的用户仍然能正常用应用的其他部分。
+        require('node-pty').spawn(program, args, spawnOptions)
+      ),
+    startHookServer: () => startHookServer(0),
+    installHooks: async () => {
+      await installHooks(
+        commandCodeSettingsPath(app.getPath('home')),
+        join(app.getPath('userData'), 'cli-hook.mjs'),
+        'cli-hook.mjs'
+      )
+    }
+  })
+  registerCliIpc({ service: cliRun, getWindow: () => mainWindow })
+  app.on('before-quit', () => {
+    void cliRun.stop()
+  })
 
   // 退出前把待写数据冲刷干净。preventDefault 一次，flush 完再真正退出。
   let flushedOnQuit = false
