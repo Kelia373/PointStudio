@@ -321,8 +321,11 @@ export function resolveConversationComposerPolicy(input: {
   assistantId: string | null
   groupId?: string | null
   /**
-   * 全员归属模式：给出兜底 Agent 后，单聊一律锁模型（含无主的旧会话）。
+   * 未归属会话的兜底模型来源。传了它，单聊一律锁模型（含 Agent 已被删、assistantId 为 null 的会话）；
    * 不传则保留旧行为——没有归属的单聊仍可自由切模型。
+   *
+   * 注意：它只是「锁哪个模型」的兜底，**不意味着存在一个内置助手**——
+   * 内置助手契约已移除，用户指派 Agent 后即按新 Agent 的模型走。
    */
   defaultAssistantId?: string
 }): ComposerModelPolicy {

@@ -6212,3 +6212,64 @@ select:focus {
   flex: 1;
   min-width: 0;
 }
+
+/* Phase 1.5+：Agent Bench 三段快筛胶囊（26px） */
+.side__seg {
+  display: flex;
+  gap: 2px;
+  height: 26px;
+  margin: var(--sp-1) var(--sp-2);
+  padding: 2px;
+  border-radius: var(--rad-pill);
+  background: var(--bg);
+}
+
+.side__seg-item {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: none;
+  border-radius: var(--rad-pill);
+  background: none;
+  color: var(--fg-3);
+  font-size: var(--fs-xs);
+  line-height: 1;
+}
+
+.side__seg-item.is-on {
+  background: var(--raise);
+  color: var(--fg);
+}
+
+.side__seg-count {
+  color: var(--fg-3);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+}
+
+.side__seg-item.is-on .side__seg-count {
+  color: var(--fg-2);
+}
+
+/* Agent Bench 与 Project 之间的可拖拽分隔条 */
+.side__splitter {
+  flex: none;
+  height: 6px;
+  margin: 2px var(--sp-2);
+  border-radius: var(--rad-pill);
+  background: var(--line);
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.side__splitter:hover,
+.side__splitter:active {
+  background: var(--line-strong);
+}
+
+/* 未归属会话分区（Agent 被删后留下的会话） */
+.side__orphans {
+  margin-top: var(--sp-2);
+}

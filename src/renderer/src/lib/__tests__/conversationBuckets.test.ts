@@ -189,3 +189,76 @@ test('项目分桶：搜索过滤对 Project 桶同样生效', () => {
   const filtered = filterBuckets(buckets, '架构')
   assert.deepEqual(filtered.projectConversationsById.w1?.map((item) => item.id), ['甲项目-架构'])
 })
+
+test('孤儿会话：assistantId 为 null 时进 orphanConversations（侧栏会渲染的桶）', () => {
+  const buckets = partitionConversations(
+    [
+      { id: 'c-orphan', title: '删了 Agent 的会话', assistantId: null } as never,
+      { id: 'c-ok', title: '正常', assistantId: 'a1' } as never
+    ],
+    [{ id: 'a1' }] as never
+  )
+  assert.deepEqual(
+    buckets.orphanConversations.map((item: { id: string }) => item.id),
+    ['c-orphan'],
+    '孤儿会话必须有一个真正会被渲染的桶'
+  )
+  assert.deepEqual(
+    buckets.agentTopicsById.a1?.map((item: { id: string }) => item.id),
+    ['c-ok']
+  )
+  // freeChats 是兼容别名，内容一致
+  assert.deepEqual(
+    buckets.freeChats.map((item: { id: string }) => item.id),
+    ['c-orphan']
+  )
+})
+
+test('孤儿会话：指向已删除 Agent 的 id 也进 orphanConversations', () => {
+  const buckets = partitionConversations(
+    [{ id: 'c-stale', title: 'agent 已删', assistantId: 'ghost' } as never],
+    [{ id: 'a1' }] as never
+  )
+  assert.deepEqual(
+    buckets.orphanConversations.map((item: { id: string }) => item.id),
+    ['c-stale']
+  )
+})
+
+test('多工作区：只按 Primary 归属，附挂的 w2 下看不到（语义写死）', () => {
+  const buckets = partitionConversations(
+    [
+      {
+        id: 'c-multi',
+        title: '主 w1 附 w2',
+        assistantId: 'a1',
+        workspaceId: 'w1',
+        workspaceIds: ['w1', 'w2']
+      } as never
+    ],
+    [{ id: 'a1' }] as never,
+    { workspaceIds: ['w1', 'w2'] }
+  )
+  assert.deepEqual(
+    buckets.projectConversationsById.w1?.map((item: { id: string }) => item.id),
+    ['c-multi'],
+    '出现在 Primary 下'
+  )
+  assert.equal(buckets.projectConversationsById.w2, undefined, '附挂项目下不重复出现')
+})
+
+test('filterBuckets：未归属会话也要参与搜索（且别名同源）', () => {
+  const buckets = partitionConversations(
+    [
+      { id: 'c-keep', title: '写得好的文档', assistantId: null, updatedAt: '2026-01-02T00:00:00.000Z' } as never,
+      { id: 'c-drop', title: '别的东西', assistantId: null, updatedAt: '2026-01-01T00:00:00.000Z' } as never
+    ],
+    [] as never
+  )
+  const filtered = filterBuckets(buckets, '文档')
+  assert.deepEqual(
+    filtered.orphanConversations.map((item: { id: string }) => item.id),
+    ['c-keep']
+  )
+  assert.deepEqual(filtered.freeChats, filtered.orphanConversations, '别名必须一起换')
+})

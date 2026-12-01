@@ -124,8 +124,10 @@ export const CONVERSATION_CHANNELS = {
   truncateFrom: 'conversation:truncate-from',
   /** 分叉：复制截至某条消息的上下文到新会话。 */
   branch: 'conversation:branch',
-  /** 会话绑定 / 解绑本地目录挂载的工作区。 */
-  setWorkspace: 'conversation:set-workspace'
+  /** 会话绑定 / 解绑本地目录挂载的工作区（单值兼容入口）。 */
+  setWorkspace: 'conversation:set-workspace',
+  /** 多工作区：首位为 Primary（读写），其余为附挂只读。 */
+  setWorkspaces: 'conversation:set-workspaces'
 } as const
 
 /** 跨进程传输用的会话形态：只放界面需要显示的字段。 */
@@ -176,6 +178,13 @@ export interface ConversationDto {
   assistantId: string | null
   /** 挂载的项目（工作区）；缺省或 null 表示「主聊天（未挂载项目）」。 */
   workspaceId?: string | null
+  /** 多工作区挂载集（有序去重）：索引 0 为 Primary（读写），其余为附挂只读参考。 */
+  workspaceIds?: string[]
+  /**
+   * 语义说明（重要）：`workspaceIds` 只影响「这一次会话能读哪些目录」，
+   * **不影响归属**。会话在侧栏 Project 区只出现在 Primary（`workspaceIds[0] ?? workspaceId`）下，
+   * 不会因为附挂了 w2 就同时出现在 w2 项目里。
+   */
   /** 会话级模型覆盖；缺省表示跟随助手 / 全局默认。 */
   model?: string | null
   /** 会话级服务商覆盖；缺省表示跟随助手绑定 / 全局默认。 */
@@ -336,6 +345,8 @@ export interface CreateConversationRequest {
   assistantId?: string | null
   /** 创建时就挂到某个项目；缺省为未挂载。 */
   workspaceId?: string | null
+  /** 创建时挂多个工作区（优先于 workspaceId）：首位为 Primary。 */
+  workspaceIds?: string[]
   /** 小组聊天：绑定到侧栏的小组 id。 */
   groupId?: string | null
   /** 创建 Agent 的常驻主聊天；必须同时给 assistantId，且不能是小组会话。 */
@@ -352,6 +363,8 @@ export interface ConversationBridge {
   setAssistant(id: string, assistantId: string | null): Promise<IpcResult<ConversationDto>>
   /** 绑定 / 解绑本地目录挂载的工作区；null 表示不挂工作区。 */
   setWorkspace(id: string, workspaceId: string | null): Promise<IpcResult<ConversationDto>>
+  /** 多工作区换绑：空数组表示全部解绑。 */
+  setWorkspaces(id: string, workspaceIds: string[]): Promise<IpcResult<ConversationDto>>
   /**
    * 设置会话级模型与采样参数。
    * `model: null` 表示清掉模型覆盖；`params` 不传表示不动，传空对象表示清空覆盖。

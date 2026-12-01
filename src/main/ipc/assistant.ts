@@ -5,7 +5,6 @@ import { ipcMain } from 'electron'
 
 import {
   ASSISTANT_CHANNELS,
-  DEFAULT_ASSISTANT_ID,
   type AssistantBridge,
   type AssistantDto,
   type IpcResult
@@ -88,9 +87,9 @@ export function registerAssistantIpc(options: AssistantIpcOptions): void {
       if (typeof id !== 'string' || !isUuid(id)) {
         return { ok: false, code: 'E_BAD_INPUT' }
       }
-      const result = await removeAssistantAndUnbind(service, options.conversations, id, {
-        adoptTo: DEFAULT_ASSISTANT_ID
-      })
+      // 内置助手契约已移除：不再把会话收编到一个不会再被创建的 id 上。
+      // 删 Agent 后其会话解绑为 null，由侧栏「未归属」分区兜住，不会静默消失。
+      const result = await removeAssistantAndUnbind(service, options.conversations, id)
       return result.ok ? { ok: true, value: true } : { ok: false, code: result.errors[0] ?? 'E_UNKNOWN' }
     }
   )

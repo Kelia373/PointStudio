@@ -7,7 +7,6 @@ import type {
   ReasoningEffortDto
 } from '../../../shared/types/ipc.ts'
 import { DEFAULT_ASSISTANT_ID } from '../../../shared/types/ipc.ts'
-import { withBuiltinAssistant } from '../lib/assistantDefaults'
 import { describeError } from '../../../shared/i18n/errors.ts'
 import { splitMessages, studioStore, useField, useStudioSlice } from '../store/studioStore.ts'
 import {
@@ -463,11 +462,9 @@ export default function ChatPanel() {
     assistantId?: string
     workspaceId?: string | null
   }): Promise<void> {
-    const assistantId =
-      defaults.assistantId ??
-      (activeConversation?.assistantId ?? DEFAULT_ASSISTANT_ID)
+    const assistantId = defaults.assistantId ?? activeConversation?.assistantId ?? null
     const created = await window.pointstudio.conversations.create({
-      assistantId,
+      ...(assistantId ? { assistantId } : {}),
       ...(defaults.workspaceId ? { workspaceId: defaults.workspaceId } : {})
     })
     if (!created.ok) {
@@ -483,7 +480,7 @@ export default function ChatPanel() {
     const list = await window.pointstudio.assistants.list()
     // 收编失败时主进程可能没有内置助手：渲染层兜底合成一条，
     // 否则它名下的会话没有 Agent 行可挂，侧栏整块看不见。
-    setAssistants(withBuiltinAssistant(list, new Date().toISOString()))
+    setAssistants(list)
     setAssistantsLoaded(true)
   }, [])
 
@@ -591,24 +588,9 @@ export default function ChatPanel() {
     void (async () => {
       await Promise.all([refreshAssistants(), refreshProvider(), refreshMcp()])
       const items = await reloadConversations()
+      // 内置助手契约已移除：没有会话就停在空态，由界面引导「先建 Agent 再开聊」。
       if (items.length > 0) {
-        // 全员归属后不再有自由对话：冷启动默认进通用助手主聊天，主人开箱即聊。
-        const home = items.find(
-          (item) => item.assistantId === DEFAULT_ASSISTANT_ID && item.isHome === true
-        )
-        setActiveId((home ?? items[0]).id)
-        return
-      }
-      const created = await window.pointstudio.conversations.create({
-        assistantId: DEFAULT_ASSISTANT_ID,
-        isHome: true,
-        title: '通用助手 · 主聊天'
-      })
-      if (created.ok) {
-        await reloadConversations()
-        setActiveId(created.value.id)
-      } else {
-        setError(describeError(created.code))
+        setActiveId(items[0].id)
       }
     })()
   }, [refreshAssistants, refreshProvider, refreshMcp, reloadConversations])
@@ -1263,10 +1245,12 @@ export default function ChatPanel() {
 
   async function createConversation(): Promise<void> {
     // 全员归属后，「新建会话」= 给当前 Agent（没有就通用助手）开一条专题。
-    const target =
-      activeConversation?.assistantId ??
-      assistants.find((assistant) => assistant.id === DEFAULT_ASSISTANT_ID)?.id ??
-      DEFAULT_ASSISTANT_ID
+    const target = activeConversation?.assistantId ?? assistants[0]?.id ?? null
+    if (target === null) {
+      // 没有任何 Agent：引导先去建一个，而不是偷偷塞一个内置助手。
+      setError('还没有 Agent：先建一个，再开新会话')
+      return
+    }
     const created = await window.pointstudio.conversations.create({ assistantId: target })
     if (!created.ok) {
       setError(describeError(created.code))
@@ -1349,7 +1333,8 @@ export default function ChatPanel() {
   const composerModelPolicy = resolveConversationComposerPolicy({
     assistantId: activeConversation?.assistantId ?? null,
     groupId: activeConversation?.groupId ?? null,
-    // 全员归属：无主的旧会话也按通用助手锁模型，不再有第二套自由切模型的输入栏。
+    // 未归属会话（Agent 被删）仍锁一个默认模型，避免下一轮「没有模型可用」；
+    // 这不代表存在内置助手——那个 id 已不再被创建，用户指派 Agent 后即按新 Agent 的模型走。
     defaultAssistantId: DEFAULT_ASSISTANT_ID
   })
   const permissionMode = boundAssistant?.permissionMode ?? 'smart'

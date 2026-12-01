@@ -21,10 +21,12 @@ export interface ConversationParams {
 export interface Conversation {
   id: string
   title: string
-  /** 绑定的助手；必须绑定助手。 */
-  assistantId: string
-  /** 挂载的项目；缺省或 null 表示未挂载（主聊天 / 临时会话）。 */
+  /** 绑定的助手；null 表示已解绑（Agent 被删除或历史孤儿会话）。 */
+  assistantId: string | null
+  /** 兼容字段：始终等于 workspaceIds[0] ?? null（即 Primary 主工作区）。 */
   workspaceId?: string | null
+  /** 多工作区挂载集（有序去重）：索引 0 为 Primary（读写），其余为附挂只读。 */
+  workspaceIds?: string[]
   /**
    * 会话级模型覆盖。空表示跟随助手 / 全局默认。
    * 模型是「这次执行用什么」，所以跟着会话走，而不是全局一刀切。
@@ -120,6 +122,38 @@ export function validateMessageContent(raw: string): Validation<string> {
 export const IMAGE_ONLY_TITLE = '图片消息'
 /** 只附了本地文件、没有文字时的兜底标题。 */
 export const FILE_ONLY_TITLE = '文件消息'
+
+/**
+ * 多工作区归一：去重、去空串、保持顺序（首位即 Primary）。
+ *
+ * 读写两条路都要过它：
+ * - 读旧数据：只有 `workspaceId` 时补成 `[workspaceId]`；
+ * - 写新数据：`workspaceIds[0]` 同步进 `workspaceId`，空数组时 `workspaceId = null`。
+ */
+export function normalizeWorkspaceIds(
+  workspaceIds: readonly string[] | undefined,
+  workspaceId: string | null | undefined
+): { workspaceIds: string[]; workspaceId: string | null } {
+  const source =
+    workspaceIds !== undefined && workspaceIds.length > 0
+      ? workspaceIds
+      : workspaceId !== undefined && workspaceId !== null && workspaceId !== ''
+        ? [workspaceId]
+        : []
+  const seen = new Set<string>()
+  const normalized: string[] = []
+  for (const id of source) {
+    if (typeof id !== 'string' || id === '' || seen.has(id)) {
+      continue
+    }
+    seen.add(id)
+    normalized.push(id)
+  }
+  return {
+    workspaceIds: normalized,
+    workspaceId: normalized.length > 0 ? normalized[0] : null
+  }
+}
 
 const IMAGE_TOKEN = /\[Image #\d+\]/g
 

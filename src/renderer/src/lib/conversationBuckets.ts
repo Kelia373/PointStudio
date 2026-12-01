@@ -6,6 +6,9 @@ import type { AssistantDto, ConversationDto } from '../../../shared/types/ipc.ts
 
 export interface ConversationBuckets {
   /** 旧自由对话桶：仅在未传 `defaultAssistantId` 时使用（兼容老调用方与老测试）。 */
+  /** 未归属会话：assistantId 为 null 或指向已删 Agent。侧栏必须渲染这一桶，否则会话会静默消失。 */
+  orphanConversations: ConversationDto[]
+  /** 旧自由对话桶（保留字段以兼容老调用方，与 orphanConversations 内容一致）。 */
   freeChats: ConversationDto[]
   /** 每个 Agent 当前唯一的主聊天（isHome === true && 非小组）。 */
   agentHomeById: Record<string, ConversationDto | null>
@@ -42,7 +45,7 @@ export function partitionConversations(
 ): ConversationBuckets {
   const knownAgents = new Set(assistants.map((assistant) => assistant.id))
   const fallback = options.defaultAssistantId
-  const freeChats: ConversationDto[] = []
+  const orphanConversations: ConversationDto[] = []
   const agentHomeById: Record<string, ConversationDto | null> = {}
   const agentTopicsById: Record<string, ConversationDto[]> = {}
   const groupChatsById: Record<string, ConversationDto[]> = {}
@@ -61,7 +64,7 @@ export function partitionConversations(
       groupChatsById[conversation.groupId] = list
       continue
     }
-    // 绑定到有效项目的专题会话只在 Project 下出现，不重复进 Agent 专题。
+    // 绑定到有效项目的专题会话只在 Project 下出现，且只挂在 Primary（workspaceIds[0]）下。
     if (
       workspaceSet !== null &&
       conversation.isHome !== true &&
@@ -80,7 +83,7 @@ export function partitionConversations(
       // 兜底 Agent 自己都不存在时（停止收编 / assistants.json 损坏），
       // 宁可回自由对话桶让它可见，也不能塞进一个查不到的桶里凭空消失。
       if (fallback === undefined || !knownAgents.has(fallback)) {
-        freeChats.push(conversation)
+        orphanConversations.push(conversation)
         continue
       }
       // 收编模式：没有归属就落到兜底 Agent 的专题，不再制造无主会话。
@@ -119,9 +122,17 @@ export function partitionConversations(
   for (const list of Object.values(projectConversationsById)) {
     list.sort(byUpdatedDesc)
   }
-  freeChats.sort(byUpdatedDesc)
+  orphanConversations.sort(byUpdatedDesc)
 
-  return { freeChats, agentHomeById, agentTopicsById, groupChatsById, projectConversationsById }
+  return {
+    orphanConversations,
+    // 同一份数组：老调用方读 freeChats 与读 orphanConversations 完全等价。
+    freeChats: orphanConversations,
+    agentHomeById,
+    agentTopicsById,
+    groupChatsById,
+    projectConversationsById
+  }
 }
 
 /** 找某个 Agent 的主聊天；忽略小组会话，多条时取最新。 */
@@ -181,5 +192,16 @@ export function filterBuckets(
     }
   }
 
-  return { ...buckets, agentTopicsById, groupChatsById, projectConversationsById }
+  // 未归属会话也要参与搜索：否则用户搜一个明确记得的标题却什么都搜不到。
+  const orphanConversations = buckets.orphanConversations.filter(match)
+
+  return {
+    ...buckets,
+    agentTopicsById,
+    groupChatsById,
+    projectConversationsById,
+    orphanConversations,
+    // 别名必须一起换，否则两份数据又漂移了。
+    freeChats: orphanConversations
+  }
 }

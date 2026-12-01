@@ -97,7 +97,13 @@ test('Phase 1.5 侧栏结构性红线（这几条都曾被走查打回过）', (
   assert.equal(sidebar.includes('roster-head">\n                  <span>全部智能体'), false)
   // P1：新建会话默认 Agent 跟随当前会话
   assert.ok(sidebar.includes('const defaultAgentId'), '必须有 defaultAgentId')
-  assert.ok(sidebar.includes('DEFAULT_ASSISTANT_ID'), '缺省回退通用助手')
+  // 契约已变为「内置助手不存在」：默认值只能是当前会话的 Agent，缺失就留空由选框要求必选，
+  // 不允许再回退到 DEFAULT_ASSISTANT_ID（那会把会话挂到一个不存在的 Agent 上）。
+  assert.equal(
+    /defaultAgentId[\s\S]{0,160}DEFAULT_ASSISTANT_ID/.test(sidebar),
+    false,
+    'defaultAgentId 不得回退到内置助手 id'
+  )
 })
 
 test('缺工作区续跑必须显式传 workspaceId（防闭包陈旧死循环）', () => {
@@ -110,5 +116,57 @@ test('缺工作区续跑必须显式传 workspaceId（防闭包陈旧死循环�
   assert.ok(
     /runPlan\(goal, \[\], workspaceId\)/.test(resumeBody),
     '续跑必须把刚绑定的 workspaceId 显式传进去'
+  )
+})
+
+test('Phase 2.5：渲染层不再合成内置助手（空态引导由界面负责）', () => {
+  const chat = source('../ChatPanel.tsx')
+  assert.equal(chat.includes('withBuiltinAssistant'), false, '不再在渲染层合成通用助手')
+  assert.equal(
+    /conversations\.create\(\{\s*assistantId: DEFAULT_ASSISTANT_ID,\s*isHome: true/.test(chat),
+    false,
+    '冷启动不再自动创建内置助手主聊天'
+  )
+
+  const sidebar = source('../Sidebar.tsx')
+  assert.ok(sidebar.includes('benchFilter'), 'Agent Bench 必须有三段快筛状态')
+  assert.ok(sidebar.includes('side__seg'), '三段快筛胶囊必须渲染')
+  assert.ok(sidebar.includes("benchFilter === 'agent'"), '展平模式必须存在')
+  assert.ok(sidebar.includes("benchFilter !== 'agent'"), '小组区块只在非展平模式显示')
+  assert.ok(sidebar.includes('role="separator"'), 'Agent Bench 与 Project 之间必须有分隔条')
+  assert.ok(sidebar.includes('clampSidebarRatio'), '分隔条高度必须夹在安全区间')
+  assert.ok(sidebar.includes('onDoubleClick'), '分隔条必须支持双击复位')
+})
+
+test('Phase 2.5：三枚标准 Lucide 图标已注册', () => {
+  const icon = source('../Icon.tsx')
+  for (const name of ['panel-left', 'chevron-down', 'chart-no-axes-gantt']) {
+    assert.ok(icon.includes(name), `Icon 必须注册 ${name}`)
+  }
+})
+
+test('P0 红线：删 Agent 路径不得再收编到内置助手；孤儿分区必须有渲染点', () => {
+  // 1. 删除路径不得把会话 adopt 到已不再创建的内置 id（本轮 P0 的原样回归）。
+  const ipc = source('../../../../main/ipc/assistant.ts')
+  assert.equal(ipc.includes('adoptTo'), false, '删 Agent 不得再传 adoptTo')
+  assert.equal(
+    ipc.includes('DEFAULT_ASSISTANT_ID'),
+    false,
+    '删 Agent 路径不应再引用内置助手 id'
+  )
+
+  // 2. 孤儿会话必须真的被渲染，否则等于静默丢弃。
+  const sidebar = source('../Sidebar.tsx')
+  assert.ok(
+    /buckets\.orphanConversations\.length > 0/.test(sidebar),
+    '侧栏必须以「orphanConversations 非空」为渲染条件（不是被写死的 false）'
+  )
+  assert.ok(
+    sidebar.includes('orphanConversations.map'),
+    '未归属会话必须逐条渲染（SessionItem）'
+  )
+  assert.ok(
+    sidebar.includes('未归属会话'),
+    '未归属会话分区必须有标题，用户才知道这些会话为什么在这里'
   )
 })

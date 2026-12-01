@@ -38,7 +38,13 @@ import { computeAgentBenchStatus, computeAgentWorkerLanes, LIGHT_LABEL } from '.
 import type { PlanRunStatus } from '../lib/planRunState'
 import { nextActivePage } from '../lib/pageNav'
 import { filterBuckets, partitionConversations } from '../lib/conversationBuckets'
-import { DEFAULT_ASSISTANT_ID } from '../../../shared/types/ipc.ts'
+import { buildAgentBenchView, type AgentBenchFilter } from '../lib/agentGroups'
+import {
+  DEFAULT_SIDEBAR_RATIO,
+  clampSidebarRatio,
+  loadSidebarRatio,
+  saveSidebarRatio
+} from '../lib/sidebarSplit'
 import { registry } from '../runtime/registry'
 import { Overridable, Slot, useRegistryVersion } from '../runtime/SlotRenderer'
 import Icon from './Icon'
@@ -154,9 +160,9 @@ export default function Sidebar({
 }) {
   const [keyword, setKeyword] = useState('')
   // 新建会话时的默认 Agent：跟随当前打开的会话，没有就用内置通用助手。
+  // 内置助手契约已移除：默认跟随当前会话的 Agent，没有就留空由选框要求必选。
   const defaultAgentId =
-    conversations.find((conversation) => conversation.id === activeId)?.assistantId ??
-    DEFAULT_ASSISTANT_ID
+    conversations.find((conversation) => conversation.id === activeId)?.assistantId ?? undefined
   const [moreOpen, setMoreOpen] = useState(false)
   // 固定到侧栏的功能；未固定的收进「更多」。缺省值来自页面自身的 defaultPinned。
   const [pinned, setPinned] = useState<Record<string, boolean>>({})
@@ -181,7 +187,12 @@ export default function Sidebar({
   const [agentSearchOpen, setAgentSearchOpen] = useState(false)
   const [filterMenu, setFilterMenu] = useState<{ x: number; y: number } | null>(null)
   const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null)
-  const [groupView, setGroupView] = useState<'grouped' | 'flat'>('grouped')
+  const [benchFilter, setBenchFilter] = useState<AgentBenchFilter>('all')
+  const [splitRatio, setSplitRatio] = useState<number>(() =>
+    loadSidebarRatio(window.localStorage)
+  )
+  const splitRef = useRef<HTMLDivElement>(null)
+  const draggingRef = useRef(false)
   const [sortMode, setSortMode] = useState<AgentSortMode>('manual')
   const [hideDisabled, setHideDisabled] = useState(false)
   const [groups, setGroups] = useState<AgentGroupDto[]>(() =>
@@ -252,7 +263,7 @@ export default function Sidebar({
     setGroups((current) =>
       createGroup(current, { id: crypto.randomUUID(), name, now: new Date().toISOString() })
     )
-    setGroupView('grouped')
+    setBenchFilter('all')
   }
 
   function commitGroupRename(): void {
@@ -414,14 +425,14 @@ export default function Sidebar({
       ),
     [assistants, agentKeyword, hideDisabled, sortMode]
   )
-  const filterActive =
-    groupView !== 'grouped' || sortMode !== 'manual' || hideDisabled
+  const filterActive = benchFilter !== 'all' || sortMode !== 'manual' || hideDisabled
   const buckets = useMemo(
     // 全员归属：无主 / 孤儿单聊兜底进通用助手专题，侧栏不再有「自由对话」这一桶。
     () =>
       filterBuckets(
         partitionConversations(conversations, assistants, {
-          defaultAssistantId: DEFAULT_ASSISTANT_ID,
+          // 不再传 defaultAssistantId：内置助手已移除，孤儿会话直接进「未归属会话」分区，
+          // 不再被静默归到某个不存在的 Agent 名下。
           workspaceIds: workspaceMounts.map((mount) => mount.id)
         }),
         keyword
@@ -433,6 +444,10 @@ export default function Sidebar({
    * 搜索态下别留空壳 Agent 行：专题被滤光、主聊天也没命中时，那一行只剩名字。
    * 判定口径 = 主聊天标题命中 或 还有可见专题，与 filterBuckets 的过滤保持一致。
    */
+  const benchView = useMemo(
+    () => buildAgentBenchView(filteredAgents, groups, benchFilter, agentKeyword),
+    [filteredAgents, groups, benchFilter, agentKeyword]
+  )
   const visibleAgents = useMemo(() => {
     const needle = keyword.trim().toLowerCase()
     if (needle === '') {
@@ -753,7 +768,10 @@ export default function Sidebar({
         </ul>
       </section>
 
-      <section className="side__section side__section--grow">
+      <section
+        className="side__section side__section--grow"
+        style={{ flex: `${splitRatio} 1 0%`, minHeight: 0 }}
+      >
         <div className="side__head side__head--lg">
           <button
             className="side__head-btn"
@@ -852,7 +870,26 @@ export default function Sidebar({
               </div>
             ) : null}
 
-            {groupView === 'grouped' ? (
+            <div className="side__seg" role="tablist" aria-label="Agent Bench 快筛">
+              {([
+                ['all', '全部', benchView.agents.length + benchView.groups.length],
+                ['agent', 'Agent', benchView.agents.length],
+                ['group', '小组', benchView.groups.length]
+              ] as const).map(([key, label, count]) => (
+                <button
+                  key={key}
+                  className={`side__seg-item${benchFilter === key ? ' is-on' : ''}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={benchFilter === key}
+                  onClick={() => setBenchFilter(key)}
+                >
+                  {label} <span className="side__seg-count">{count}</span>
+                </button>
+              ))}
+            </div>
+
+            {benchFilter !== 'agent' ? (
               <div className="side__groups">
                 {newGroupOpen ? (
                   <div className="side__group-new">
@@ -1025,7 +1062,32 @@ export default function Sidebar({
               </div>
             ) : null}
 
-            {groupView === 'flat' ? (
+            {buckets.orphanConversations.length > 0 ? (
+              <div className="side__orphans">
+                <div className="side__roster-head">
+                  <span>未归属会话</span>
+                  <span className="side__head-note">{buckets.orphanConversations.length}</span>
+                </div>
+                <ul className="side__list">
+                  {buckets.orphanConversations.map((conversation) => (
+                    <li key={conversation.id}>
+                      <SessionItem
+                        conversation={conversation}
+                        active={conversation.id === activeId}
+                        onSelect={() => onSelect(conversation.id)}
+                        onRemove={() => onRemove(conversation.id)}
+                        onRename={(title: string) => onRenameConversation(conversation.id, title)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                <p className="side__group-hint">
+                  这些会话的 Agent 已被删除：点开会话后可在顶栏指派一个新 Agent。
+                </p>
+              </div>
+            ) : null}
+
+            {benchFilter === 'agent' ? (
               <ul className="side__plain">
                 {visibleAgents.map((assistant) => renderAgentRow(assistant))}
                 {visibleAgents.length === 0 ? (
@@ -1049,13 +1111,7 @@ export default function Sidebar({
                     return null
                   }
                   return (
-                    <>
-                      <div className="side__roster-head">
-                        <span>未入组</span>
-                        <span className="side__head-note">{loose.length}</span>
-                      </div>
-                      <ul className="side__plain">{loose.map((assistant) => renderAgentRow(assistant))}</ul>
-                    </>
+                    <ul className="side__plain">{loose.map((assistant) => renderAgentRow(assistant))}</ul>
                   )
                 })()}
               </>
@@ -1064,7 +1120,44 @@ export default function Sidebar({
         ) : null}
       </section>
 
-      <section className="side__section">
+      <div
+        ref={splitRef}
+        className="side__splitter"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="调整 Agent Bench 与 Project 的高度"
+        aria-valuenow={Math.round(splitRatio * 100)}
+        title="拖动调整高度（双击复位）"
+        onPointerDown={(event) => {
+          event.currentTarget.setPointerCapture(event.pointerId)
+          draggingRef.current = true
+        }}
+        onPointerMove={(event) => {
+          if (!draggingRef.current || splitRef.current === null) {
+            return
+          }
+          const box = splitRef.current.parentElement?.getBoundingClientRect()
+          if (box === undefined) {
+            return
+          }
+          const next = clampSidebarRatio((event.clientY - box.top) / box.height)
+          setSplitRatio(next)
+        }}
+        onPointerUp={(event) => {
+          draggingRef.current = false
+          event.currentTarget.releasePointerCapture(event.pointerId)
+          saveSidebarRatio(splitRatio, window.localStorage)
+        }}
+        onDoubleClick={() => {
+          setSplitRatio(DEFAULT_SIDEBAR_RATIO)
+          saveSidebarRatio(DEFAULT_SIDEBAR_RATIO, window.localStorage)
+        }}
+      />
+
+      <section
+        className="side__section"
+        style={{ flex: `${1 - splitRatio} 1 0%`, minHeight: 0 }}
+      >
         <div className="side__head side__head--lg">
           <button
             className="side__head-btn"
@@ -1246,22 +1339,30 @@ export default function Sidebar({
             className="side__filter"
             ariaLabel="分组排序筛选"
           >
-            <span className="side__filter-head">分组</span>
+            <span className="side__filter-head">视图</span>
             <button
               className="side__filter-item"
               type="button"
-              onClick={() => setGroupView('grouped')}
+              onClick={() => setBenchFilter('all')}
             >
-              <span className="side__check">{groupView === 'grouped' ? '✓' : ''}</span>
-              按小组展示
+              <span className="side__check">{benchFilter === 'all' ? '·' : ''}</span>
+              全部（Agent + 小组）
             </button>
             <button
               className="side__filter-item"
               type="button"
-              onClick={() => setGroupView('flat')}
+              onClick={() => setBenchFilter('agent')}
             >
-              <span className="side__check">{groupView === 'flat' ? '✓' : ''}</span>
-              平铺全部智能体
+              <span className="side__check">{benchFilter === 'agent' ? '·' : ''}</span>
+              只看 Agent（展平）
+            </button>
+            <button
+              className="side__filter-item"
+              type="button"
+              onClick={() => setBenchFilter('group')}
+            >
+              <span className="side__check">{benchFilter === 'group' ? '·' : ''}</span>
+              只看小组
             </button>
             <span className="side__filter-head">排序</span>
             <button
@@ -1326,7 +1427,7 @@ export default function Sidebar({
               onClick={() => {
                 setAddMenu(null)
                 setNewGroupOpen(true)
-                setGroupView('grouped')
+                setBenchFilter('all')
               }}
             >
               新建小组
