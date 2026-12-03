@@ -67,6 +67,40 @@ test('未挂工作区时禁止启动，并给出可点的挂载入口', () => {
   assert.ok(stage.includes('需要先挂一个工作区') || stage.includes('先挂工作区'), '缺工作区要有引导文案')
 })
 
+test('运行中目录未知时不误弹「缺工作区」引导，改显示未知文案', () => {
+  // cwd 为 null 有好几种原因：真的没挂工作区，或者运行中切到了未挂载的会话。
+  // 后者进程还在跑，弹「需要先挂一个工作区」会让用户以为要重新挂载才能用。
+  assert.match(
+    stage,
+    /cwd === null && !running/,
+    '引导卡必须在「无 cwd 且没在运行」时才渲染'
+  )
+  // 运行中 + 目录未知：明确告诉用户「不知道在哪」，而不是假装知道或假装没挂
+  assert.ok(
+    stage.includes('cli__cwd--unknown') || stage.includes('目录未知'),
+    '运行中目录未知要有明确文案'
+  )
+})
+
+test('停止动作遇到 IPC reject 不得让 phase 卡在 stopping', () => {
+  const stopAt = stage.indexOf('const stop = useCallback')
+  assert.ok(stopAt > 0, '必须有停止动作')
+  const stopBlock = stage.slice(stopAt, stopAt + 900)
+  assert.match(stopBlock, /try\s*\{/, 'stop 必须包 try：IPC reject 时会卡在「正在停止」')
+  assert.match(stopBlock, /catch\s*\{/, 'stop 必须有 catch 兜底')
+  assert.match(
+    stopBlock,
+    /E_CLI_STOP_FAILED|type: 'stop-failed'/,
+    'catch 里要把失败落到状态，不能静默吞掉'
+  )
+  // 只记错误码不够：phase 停在 stopping 时停止按钮消失（running=false），
+  // 启动按钮又被 canStart 挡住——两头都不通。必须退回 running。
+  assert.ok(
+    stopBlock.includes("type: 'stop-failed'"),
+    '停止失败必须走 stop-failed 事件（要退回 running，不能停在 stopping）'
+  )
+})
+
 test('hooksConnected 为 false 时明确说明只有终端输出', () => {
   assert.ok(stage.includes('hooksConnected'), '运行条必须反映 hook 接通状态')
   assert.ok(

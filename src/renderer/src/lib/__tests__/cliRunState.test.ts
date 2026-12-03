@@ -120,6 +120,76 @@ test('hook 事件打开 running 态的 hooksConnected 标记（只有真收到�
   assert.equal(state.hooksConnected, true)
 })
 
+test('hook 带 cwd 时覆盖占位的 cwd（首条事件兑现真实目录）', () => {
+  // 主进程 status 不返回运行目录，挂载时同步来的 started 只能用当前会话路径占位。
+  // 首条 hook 事件的 cwd 是唯一可信来源：不覆盖它，运行条会一直显示假目录。
+  let state = reduceCliEvent(
+    createInitialCliState('command-code'),
+    { type: 'started', pid: 42, cwd: 'D:/wrong-placeholder', hooksConnected: false },
+    NOW
+  )
+  assert.equal(state.cwd, 'D:/wrong-placeholder', '前置：占位目录已写入')
+
+  state = reduceCliEvent(
+    state,
+    { type: 'hook', event: { event: 'SessionStart', cwd: 'D:/project/real' } },
+    NOW
+  )
+  assert.equal(state.cwd, 'D:/project/real', 'hook 的真实 cwd 必须覆盖占位')
+})
+
+test('hook 的 cwd 为空串或缺失时不得覆盖已有目录（否则运行条会变成空白）', () => {
+  let state = reduceCliEvent(
+    createInitialCliState('command-code'),
+    { type: 'started', pid: 42, cwd: 'D:/project/real', hooksConnected: false },
+    NOW
+  )
+  for (const value of ['', '   ', undefined]) {
+    state = reduceCliEvent(
+      state,
+      { type: 'hook', event: { event: 'PreToolUse', ...(value === undefined ? {} : { cwd: value }) } },
+      NOW
+    )
+    assert.equal(state.cwd, 'D:/project/real', `cwd=${JSON.stringify(value)} 不应覆盖`)
+  }
+})
+
+test('stop-failed 退回 running，不停在 stopping（否则两个按钮都不通）', () => {
+  let state = reduceCliEvent(
+    createInitialCliState('command-code'),
+    { type: 'started', pid: 7, cwd: 'D:/p', hooksConnected: true },
+    NOW
+  )
+  state = reduceCliEvent(state, { type: 'stopping' }, NOW)
+  assert.equal(state.phase, 'stopping', '前置：已进入停止中')
+
+  state = reduceCliEvent(state, { type: 'stop-failed', code: 'E_CLI_STOP_FAILED' }, NOW)
+  assert.equal(state.phase, 'running', '停止失败必须退回 running，用户能再点一次')
+  assert.equal(state.pid, 7, 'pid 要留着：进程可能还在跑')
+  assert.equal(state.errorCode, 'E_CLI_STOP_FAILED', '失败原因要落进状态供界面显示')
+})
+
+test('stop-failed 时若 pid 已没了，落成 exited 而不是假装 running', () => {
+  const state = reduceCliEvent(
+    createInitialCliState('command-code'),
+    { type: 'stop-failed', code: 'E_CLI_STOP_FAILED' },
+    NOW
+  )
+  assert.equal(state.phase, 'exited', '没有 pid 就没有可退回的运行态')
+})
+
+test('exited 复位 hooksConnected（进程没了就不该再声称 Hook 接通）', () => {
+  let state = reduceCliEvent(
+    createInitialCliState('command-code'),
+    { type: 'hook', event: { event: 'SessionStart', cwd: 'D:/p' } },
+    NOW
+  )
+  assert.equal(state.hooksConnected, true, '前置：hook 已接通')
+
+  state = reduceCliEvent(state, { type: 'exited', code: 0, reason: 'exited', verified: true }, NOW)
+  assert.equal(state.hooksConnected, false, '退出后必须复位，否则下次启动前一直显示「Hook 已接通」')
+})
+
 test('exited 落退出码与原因；verified:false 必须留痕给界面警告', () => {
   let state = createInitialCliState('command-code')
   state = reduceCliEvent(state, { type: 'exited', code: 0, reason: 'exited', verified: true }, NOW)
