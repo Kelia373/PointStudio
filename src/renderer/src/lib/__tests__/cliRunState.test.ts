@@ -17,6 +17,7 @@ import {
   formatDisposalLabel,
   formatExitSummary,
   reduceCliEvent,
+  resolveDisplayedCwd,
   phaseLabel,
   visibleOutputLines
 } from '../cliRunState.ts'
@@ -165,6 +166,38 @@ test('started 的 cwd 为 null / 空串 / 纯空白时都按「不知道」处�
     )
     assert.equal(state.cwd, null, `cwd=${JSON.stringify(value)} 应归一成 null`)
   }
+})
+
+test('resolveDisplayedCwd：运行中只信真实运行目录，绝不拿会话目录冒充', () => {
+  // 这是「状态说谎」最隐蔽的一种：进程跑在 A 目录，用户切到挂了 B 目录的会话，
+  // 运行条显示 B——用户会以为 Agent 正在改 B 的文件。
+  assert.equal(resolveDisplayedCwd('D:/real', true, 'D:/session'), 'D:/real')
+  assert.equal(
+    resolveDisplayedCwd(null, true, 'D:/session'),
+    null,
+    '运行中且运行目录未知时必须返回 null（显示「目录未知」），不能回退到会话目录'
+  )
+  assert.equal(resolveDisplayedCwd(null, true, null), null)
+})
+
+test('resolveDisplayedCwd：非运行态才回退会话目录（未启动时要知道该在哪跑）', () => {
+  assert.equal(resolveDisplayedCwd(null, false, 'D:/session'), 'D:/session')
+  // 上一轮跑过的目录要留着：用户需要知道上次在哪
+  assert.equal(resolveDisplayedCwd('D:/last', false, 'D:/session'), 'D:/last')
+  assert.equal(resolveDisplayedCwd(null, false, null), null)
+})
+
+test('resolveDisplayedCwd：运行中切会话不得让返回值跟着漂', () => {
+  // 主进程只允许一个运行：切会话只改变 sessionCwd，运行目录不变。
+  const before = resolveDisplayedCwd('D:/real', true, 'D:/session-a')
+  const after = resolveDisplayedCwd('D:/real', true, 'D:/session-b')
+  assert.equal(before, after, '运行中切会话，运行条不得跟着变')
+
+  // 目录未知时同理：切会话也不能让它「突然知道了」
+  const unknownA = resolveDisplayedCwd(null, true, 'D:/session-a')
+  const unknownB = resolveDisplayedCwd(null, true, 'D:/session-b')
+  assert.equal(unknownA, unknownB, '目录未知不因切会话而改变')
+  assert.equal(unknownA, null)
 })
 
 test('stop-failed 退回 running，不停在 stopping（否则两个按钮都不通）', () => {

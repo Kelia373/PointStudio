@@ -73,9 +73,19 @@ test('挂载同步 status 时传 null 而不是空串（空串会渲染成一条
   assert.match(subscribeBlock, /cwd: null/, '同步来的 started 应如实传 null')
 })
 
-test('运行条显示真实在跑的目录，而不是当前会话的目录', () => {
-  // 主进程只允许一个运行：运行中切到别的会话，进程仍在原目录里。
-  assert.ok(stage.includes('effectiveCwd'), '运行条必须用 effectiveCwd（优先取状态里的真实目录）')
+test('运行条必须走 resolveDisplayedCwd，不能自己写 state.cwd ?? cwd', () => {
+  // 原先这条只 assert stage.includes('effectiveCwd')——变量名换个写法就假绿，
+  // 而真正的缺陷（运行态回退会话目录）恰恰能通过它。改为锚定调用契约。
+  assert.match(
+    stage,
+    /resolveDisplayedCwd\(state\.cwd,\s*running,\s*cwd\)/,
+    '运行条必须调用 resolveDisplayedCwd(state.cwd, running, cwd)'
+  )
+  assert.equal(
+    /effectiveCwd\s*=\s*state\.cwd\s*\?\?\s*cwd/.test(stage),
+    false,
+    '不得再自己写 state.cwd ?? cwd：运行态回退会话目录就是在说谎'
+  )
 })
 
 test('未挂工作区时禁止启动，并给出可点的挂载入口', () => {
