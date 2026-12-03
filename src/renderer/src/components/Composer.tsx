@@ -914,7 +914,7 @@ export default function Composer({
       }}
     >
       <div
-        className="composer__box"
+        className="composer__box lux-composer"
         onDragOver={(event) => {
           if (event.dataTransfer.types.includes('Files')) {
             event.preventDefault()

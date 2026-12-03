@@ -105,9 +105,28 @@ import PlanPanel from './PlanPanel'
 import SettingsPanel from './SettingsPanel'
 import Sidebar from './Sidebar'
 import WorkspacePanel from './WorkspacePanel'
+import CliRunStage from './CliRunStage'
+import {
+  applyAppearance,
+  loadAppearance,
+  saveAppearance,
+  toggleThemeWithReveal,
+  type AccentPalette,
+  type AppearanceState,
+  type LightTier,
+  type ThemeMode
+} from '../lib/appearance'
 
 type Drawer = 'settings' | 'workspace' | 'plan' | null
-type Theme = 'dark' | 'light'
+type Theme = ThemeMode
+
+/**
+ * 中栏模式：对话流 / CLI 执行流。
+ *
+ * 两个模式各自持有状态，切换只隐藏不卸载——CLI 进程还在跑的时候切去看对话，
+ * 回来必须还是同一份输出与工具事件；卸载组件等于把订阅和本地状态一起丢掉。
+ */
+type StageMode = 'chat' | 'cli'
 
 const HANDOFF_STORAGE_KEY = 'pointstudio.handoffs'
 
@@ -157,9 +176,9 @@ function capHandoffs(items: StoredHandoff[]): StoredHandoff[] {
   return out
 }
 
-function readTheme(): Theme {
-  const stored = window.localStorage.getItem('pointstudio.theme')
-  return stored === 'light' ? 'light' : 'dark'
+function readAppearance(): AppearanceState {
+  // 新键优先，旧键 pointstudio.theme 兜底：升级用户的浅色不会被重置成深色。
+  return loadAppearance(window.localStorage)
 }
 
 function readModelServices() {
@@ -243,6 +262,8 @@ export default function ChatPanel() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   // 主舞台页面：'chat' 或注册表里的页面 id（插件页 / 内置功能页）
   const [activePage, setActivePage] = useState(CHAT_PAGE)
+  // 中栏模式：对话 / CLI。切换只隐藏不卸载，两边状态互不打断。
+  const [stageMode, setStageMode] = useState<StageMode>('chat')
   // 输入栏选中的是「协同路由」这条策略，而不是某个真实模型名
   const [autoRoute, setAutoRoute] = useState(false)
   // 从右键菜单点「智能体设置」时要定位到的 Agent
@@ -267,7 +288,8 @@ export default function ChatPanel() {
   const ActivePageComponent = activePageEntry
     ? (activePageEntry.def.component as ComponentType<{ navigate: (pageId: string) => void }>)
     : null
-  const [theme, setTheme] = useState<Theme>(readTheme)
+  const [appearance, setAppearance] = useState<AppearanceState>(readAppearance)
+  const theme = appearance.theme
   const [provider, setProvider] = useField('provider')
   const [accounts, setAccounts] = useState<ProviderAccountViewDto[]>([])
   const [mcpConnections, setMcpConnections] = useField('mcpConnections')
@@ -336,9 +358,24 @@ export default function ChatPanel() {
   }, [contentWidth])
 
   useEffect(() => {
-    document.documentElement.dataset['theme'] = theme
-    window.localStorage.setItem('pointstudio.theme', theme)
-  }, [theme])
+    // 落盘 + 投影到 data-*：组件不做主题分支，CSS 只读属性。
+    // 首帧由 main.tsx 投影，这里负责后续每一次变更。
+    applyAppearance(saveAppearance(appearance, window.localStorage), document.documentElement)
+  }, [appearance])
+
+  /** 换肤：坐标进 CSS 变量，扩散形状与羽化全在 light.css。 */
+  const switchTheme = useCallback((next: Theme, origin?: { x: number; y: number }) => {
+    toggleThemeWithReveal(
+      next,
+      () => setAppearance((current) => ({ ...current, theme: next })),
+      origin
+    )
+  }, [])
+
+  /** 色盘 / 光效 / 密度：同一入口，保证落盘与投影不会漏。 */
+  const patchAppearance = useCallback((patch: Partial<AppearanceState>) => {
+    setAppearance((current) => ({ ...current, ...patch }))
+  }, [])
 
   // 分屏形态与比例落盘；Markdown 草稿单独一个键，拖分隔条时不必反复写大段文本
   useEffect(() => {
@@ -1296,6 +1333,20 @@ export default function ChatPanel() {
   const activeConversation = conversations.find((item) => item.id === activeId) ?? null
   const boundAssistant =
     assistants.find((item) => item.id === activeConversation?.assistantId) ?? null
+
+  /**
+   * CLI 的 cwd：当前会话 Primary 工作区的绝对路径。
+   *
+   * 只取 workspaceIds[0] / workspaceId 指向的那个挂载——CLI 的约定是
+   * 「在用户以为的那个目录里跑」，附挂只读库不该成为它的落脚点。
+   */
+  const primaryMount = useMemo(() => {
+    const primaryId = activeConversation?.workspaceIds?.[0] ?? activeConversation?.workspaceId ?? null
+    if (primaryId === null) {
+      return null
+    }
+    return workspaceMounts.find((mount) => mount.id === primaryId) ?? null
+  }, [activeConversation?.workspaceIds, activeConversation?.workspaceId, workspaceMounts])
   // 只有真正的小组会话（会话级 groupId）才锁模型；Agent 属于某个小组不影响
   // 它的一对一会话 —— agentGroups 只是侧栏分组，不是会话绑定。
   // 每次都从 localStorage 解析：侧栏刚改完成员，已打开的群聊也能立刻刷新候选。
@@ -1483,7 +1534,7 @@ export default function ChatPanel() {
       <div className={`shell${sideCollapsed ? ' shell--collapsed' : ''}`}>
         <div className="shell__top">
           <div className="brand">
-            <BrandLogo variant="tile" size={26} className="brand__logo" />
+            <BrandLogo variant="tile" size={26} className="brand__logo" theme={theme} />
             <span className="brand__name">PointStudio</span>
             <button
               className="brand__toggle"
@@ -1634,7 +1685,12 @@ export default function ChatPanel() {
           <button
             className="icon-btn"
             type="button"
-            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            onClick={(event) =>
+              switchTheme(theme === 'dark' ? 'light' : 'dark', {
+                x: event.clientX,
+                y: event.clientY
+              })
+            }
             title={theme === 'dark' ? '切换到浅色' : '切换到深色'}
             aria-label="切换主题"
           >
@@ -1642,6 +1698,39 @@ export default function ChatPanel() {
           </button>
 
           <RouteBadge decision={lastRoute} />
+
+          {/* 色盘 / 光效快切：只在开发构建出现。
+              正式构建里这一整段被 Vite 静态剔除（import.meta.env.DEV 是编译期常量），
+              用户顶栏不会多出一排调试按钮。 */}
+          {import.meta.env.DEV ? (
+            <span className="appearance-debug" role="group" aria-label="外观调试（仅开发）">
+              {(['iris', 'cobalt', 'teal'] as AccentPalette[]).map((palette) => (
+                <button
+                  key={palette}
+                  className={`appearance-debug__dot appearance-debug__dot--${palette}${
+                    appearance.palette === palette ? ' is-on' : ''
+                  }`}
+                  type="button"
+                  title={`色盘：${palette}`}
+                  aria-pressed={appearance.palette === palette}
+                  onClick={() => patchAppearance({ palette })}
+                />
+              ))}
+              <select
+                className="appearance-debug__pick"
+                aria-label="光效档位（仅开发）"
+                value={appearance.lightTier}
+                onChange={(event) =>
+                  patchAppearance({ lightTier: event.target.value as LightTier })
+                }
+              >
+                <option value="off">off</option>
+                <option value="soft">soft</option>
+                <option value="standard">standard</option>
+                <option value="vivid">vivid</option>
+              </select>
+            </span>
+          ) : null}
 
           <Slot name="topbar.right" props={{ sessionId: activeId }} />
 
@@ -1755,6 +1844,34 @@ export default function ChatPanel() {
           </PluginErrorBoundary>
         ) : (
           <>
+        {/* 中栏模式切换：对话 / Command Code CLI。
+            两侧同时挂在树上，只靠 hidden 切换 —— 卸载会连带丢掉 CLI 的订阅
+            与已收到的输出，进程还在跑，界面却像刚打开。 */}
+        <div className="stage-tabs" role="tablist" aria-label="中栏模式">
+          <button
+            className={`stage-tabs__item${stageMode === 'chat' ? ' is-on' : ''}`}
+            type="button"
+            role="tab"
+            aria-selected={stageMode === 'chat'}
+            onClick={() => setStageMode('chat')}
+          >
+            <Icon name="compass" size={12} />
+            对话
+          </button>
+          <button
+            className={`stage-tabs__item${stageMode === 'cli' ? ' is-on' : ''}`}
+            type="button"
+            role="tab"
+            aria-selected={stageMode === 'cli'}
+            title="在固定的本地目录里驱动 Command Code CLI"
+            onClick={() => setStageMode('cli')}
+          >
+            <Icon name="panel-left" size={12} />
+            Command Code CLI
+          </button>
+        </div>
+
+        <div className="stage stage--chat" hidden={stageMode !== 'chat'} data-mode={stageMode}>
         <Slot name="chat.banner" props={{ sessionId: activeId }} />
 
         {missionChains.length > 0 ? (
@@ -2157,8 +2274,22 @@ export default function ChatPanel() {
           routePreview: draft.trim() === '' ? null : `预计 L${estimateDifficulty(draft).level} · ${estimateDifficulty(draft).category}`
           }}
         />
+        </div>
           </>
         )}
+
+        <div className="stage stage--cli" hidden={stageMode !== 'cli'} data-mode={stageMode}>
+          <CliRunStage
+            cwd={primaryMount?.rootPath ?? null}
+            cwdLabel={primaryMount?.name ?? null}
+            onMountWorkspace={() => void addProject()}
+            workspaceMissingHint={
+              activeId === null
+                ? '先选一条会话：CLI 需要一个确定的工作目录才敢启动。'
+                : undefined
+            }
+          />
+        </div>
             </div>
 
             {split.enabled ? (
@@ -2276,7 +2407,7 @@ export default function ChatPanel() {
         <span className="appbar__spacer" />
         <Slot name="appbar.right" props={{}} />
         <span className="appbar__item appbar__item--right">
-          <BrandLogo variant="mark" size={12} className="appbar__brand" />
+          <BrandLogo variant="mark" size={12} className="appbar__brand" theme={theme} />
           {appbarRight({
             sessionCount: conversations.length,
             version: `Electron ${window.pointstudio.electronVersion}`
