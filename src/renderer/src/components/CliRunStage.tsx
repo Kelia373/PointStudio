@@ -175,9 +175,16 @@ export default function CliRunStage({
 
   const stop = useCallback(async () => {
     dispatch({ type: 'stopping' })
-    const result = await window.pointstudio.cli.stop()
-    if (!result.ok) {
-      dispatch({ type: 'error', code: result.code })
+    try {
+      const result = await window.pointstudio.cli.stop()
+      if (!result.ok) {
+        dispatch({ type: 'stop-failed', code: result.code })
+      }
+    } catch {
+      // IPC 本身 reject（窗口正在关闭、通道未注册）：只记错误码不够，
+      // phase 会永远停在 stopping，停止按钮消失、启动按钮又被挡住。
+      // 走 stop-failed 退回 running，用户能再点一次，或看到「进程可能仍在运行」。
+      dispatch({ type: 'stop-failed', code: 'E_CLI_STOP_FAILED' })
     }
   }, [dispatch])
 
@@ -243,6 +250,12 @@ export default function CliRunStage({
           <span className="cli__cwd" title={effectiveCwd}>
             {state.cwd !== null && cwdLabel !== null && state.cwd === cwd ? cwdLabel : effectiveCwd}
           </span>
+        ) : running ? (
+          /* 运行中但不知道目录（还没收到 hook 事件）：如实说不知道，
+             别拿当前会话的路径冒充，也别显示成「没挂工作区」。 */
+          <span className="cli__cwd cli__cwd--unknown" title="尚未收到 hook 事件，未知运行目录">
+            目录未知
+          </span>
         ) : null}
 
         {running ? (
@@ -262,8 +275,10 @@ export default function CliRunStage({
         )}
       </header>
 
-      {/* ---- 缺工作区引导：不给按钮，只给下一步 ---- */}
-      {cwd === null ? (
+      {/* ---- 缺工作区引导：只在「真没挂工作区、且没在跑」时出现 ----
+          cwd 为 null 有两种原因：确实没挂，或者运行中切到了未挂载的会话。
+          后者进程还在跑，弹「需要先挂一个工作区」会让用户以为得重新挂载才能用。 */}
+      {cwd === null && !running ? (
         <div className="cli__gate" role="note">
           <strong>需要先挂一个工作区</strong>
           <span>

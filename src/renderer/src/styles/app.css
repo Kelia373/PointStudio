@@ -6419,6 +6419,14 @@ select:focus {
   color: var(--fg-3);
 }
 
+/* 运行中但还没收到 hook 事件：目录未知。用琥珀提醒「这是不确定状态」，
+   而不是像正常路径那样用中性灰——用户看到灰字会以为那就是真目录。 */
+.cli__cwd--unknown {
+  color: var(--warn);
+  font-family: var(--font);
+  font-style: italic;
+}
+
 .cli__btn {
   display: inline-flex;
   align-items: center;

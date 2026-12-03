@@ -144,6 +144,7 @@ function capEvents(cards: CliToolEventCard[]): CliToolEventCard[] {
 export type CliViewEvent =
   | CliRunEventDto
   | { type: 'error'; code: string }
+  | { type: 'stop-failed'; code: string }
   | { type: 'started'; pid: number; cwd: string; hooksConnected: boolean }
   | { type: 'stopping' }
   | { type: 'disposed'; text: string; disposal: CliPromptDisposalDto }
@@ -194,11 +195,17 @@ export function reduceCliEvent(
         outputTail: appended.tail
       }
     }
-    case 'hook':
+    case 'hook': {
+      // hook 的 cwd 是唯一可信的运行目录来源：主进程 status 不返回它，
+      // 挂载时同步来的 started 只能用当前会话路径占位。空串 / 空白不算数，
+      // 覆盖过去会让运行条变成一片空白。
+      const hookCwd = event.event.cwd
+      const realCwd = typeof hookCwd === 'string' && hookCwd.trim() !== '' ? hookCwd : state.cwd
       return {
         ...state,
         // 收到 hook 事件才算接通：服务起来但从没收到事件，界面不该显示绿色。
         hooksConnected: true,
+        cwd: realCwd,
         toolEvents: capEvents([
           ...state.toolEvents,
           {
@@ -211,18 +218,29 @@ export function reduceCliEvent(
           }
         ])
       }
+    }
     case 'exited': {
       // 退出后 pid 必须清掉：留着它运行条会一直显示「在跑」，用户以为还能发消息。
+      // hooksConnected 一并复位：进程没了，hook 服务也已关闭，再声称接通就是假的。
       return {
         ...state,
         phase: 'exited',
         pid: null,
+        hooksConnected: false,
         lastExit: { code: event.code, reason: event.reason, verified: event.verified }
       }
     }
     case 'error':
       // 不清空输出：排错时最需要看的正是失败前那几行。
       return { ...state, errorCode: event.code }
+    case 'stop-failed':
+      // 停止没送到：必须退回 running。留在 stopping 的话，停止按钮会消失
+      // （running 为 false）、启动按钮又被 canStart 挡住——两头都不通。
+      return {
+        ...state,
+        phase: state.pid === null ? 'exited' : 'running',
+        errorCode: event.code
+      }
     case 'disposed':
       return {
         ...state,
