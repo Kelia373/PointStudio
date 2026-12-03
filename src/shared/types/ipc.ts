@@ -581,6 +581,70 @@ export interface AgentBridge {
   onEvent(listener: (event: AgentEventDto) => void): () => void
 }
 
+// ---------------------------------------------------------------- CLI 引擎
+
+export const CLI_CHANNELS = {
+  start: 'cli:start',
+  send: 'cli:send',
+  stop: 'cli:stop',
+  status: 'cli:status',
+  event: 'cli:event'
+} as const
+
+/**
+ * 一次投递的结果。**不是布尔。**
+ *
+ * 写进终端只证明交出去了，不证明被吃进去；用布尔会把「不知情」当成「成功」。
+ * 界面必须能显示这四种差别，否则用户会以为「说了」等于「生效了」。
+ */
+export type CliPromptDisposalDto =
+  | 'journaled'
+  | 'handed-to-terminal'
+  | 'unconfirmed'
+  | 'not-delivered'
+
+export interface CliStartRequest {
+  /** 要启动哪个已适配的 CLI。目前只有 'command-code'。 */
+  agentId: string
+  /** 在哪个目录里跑。必须是绝对路径，且由主进程校验过。 */
+  cwd: string
+}
+
+export interface CliStartResultDto {
+  /** 进程 id，用于界面展示与排错。 */
+  pid: number
+  /** hook 是否接通。false 时仍然能看输出，但收不到工具事件。 */
+  hooksConnected: boolean
+}
+
+export interface CliStatusDto {
+  running: boolean
+  pid: number | null
+  hooksConnected: boolean
+}
+
+/** 从 CLI 侧收到的反向事件。只有 hook 接通时才可能有。 */
+export interface CliHookEventDto {
+  event: string
+  toolName?: string
+  sessionId?: string
+  cwd?: string
+}
+
+/** 运行态推送。output 是高频繁事件，界面应自己做节流。 */
+export type CliRunEventDto =
+  | { type: 'output'; data: string }
+  | { type: 'hook'; event: CliHookEventDto }
+  | { type: 'exited'; code: number | null; reason: string; verified: boolean }
+
+export interface CliBridge {
+  start(request: CliStartRequest): Promise<IpcResult<CliStartResultDto>>
+  send(text: string): Promise<IpcResult<CliPromptDisposalDto>>
+  stop(): Promise<IpcResult<true>>
+  status(): Promise<CliStatusDto>
+  onEvent(listener: (event: CliRunEventDto) => void): () => void
+}
+
 // ---------------------------------------------------------------- 工作区
 
 export const WORKSPACE_CHANNELS = {
@@ -704,6 +768,8 @@ export interface PointStudioApi {
   providers: ProvidersBridge
   workspace: WorkspaceBridge
   agent: AgentBridge
+  /** 与 agent 并列的第二条执行引擎：托管本机的 Agent CLI。 */
+  cli: CliBridge
   backup: BackupBridge
   mcp: McpBridge
   clipboard: ClipboardBridge

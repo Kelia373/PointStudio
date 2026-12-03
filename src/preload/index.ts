@@ -40,6 +40,7 @@ import {
   SETTINGS_CHANNELS,
   WORKSPACE_CHANNELS,
   AGENT_CHANNELS,
+  CLI_CHANNELS,
   BACKUP_CHANNELS,
   MCP_CHANNELS,
   type McpBridge,
@@ -49,6 +50,12 @@ import {
   type RestoreModeDto,
   type AgentBridge,
   type AgentEventDto,
+  type CliBridge,
+  type CliPromptDisposalDto,
+  type CliRunEventDto,
+  type CliStartRequest,
+  type CliStartResultDto,
+  type CliStatusDto,
   type AgentRunRequest,
   type WorkspaceBridge,
   type WorkspaceFileDto,
@@ -268,6 +275,19 @@ const agent: AgentBridge = {
     subscribe(AGENT_CHANNELS.event, listener)
 }
 
+const cli: CliBridge = {
+  start: (request: CliStartRequest): Promise<IpcResult<CliStartResultDto>> =>
+    ipcRenderer.invoke(CLI_CHANNELS.start, request) as Promise<IpcResult<CliStartResultDto>>,
+  send: (text: string): Promise<IpcResult<CliPromptDisposalDto>> =>
+    ipcRenderer.invoke(CLI_CHANNELS.send, text) as Promise<IpcResult<CliPromptDisposalDto>>,
+  stop: (): Promise<IpcResult<true>> =>
+    ipcRenderer.invoke(CLI_CHANNELS.stop) as Promise<IpcResult<true>>,
+  status: (): Promise<CliStatusDto> =>
+    ipcRenderer.invoke(CLI_CHANNELS.status) as Promise<CliStatusDto>,
+  onEvent: (listener: (event: CliRunEventDto) => void): Unsubscribe =>
+    subscribe(CLI_CHANNELS.event, listener)
+}
+
 const backup: BackupBridge = {
   exportText: (): Promise<IpcResult<string>> =>
     ipcRenderer.invoke(BACKUP_CHANNELS.exportText) as Promise<IpcResult<string>>,
@@ -312,6 +332,7 @@ const api: PointStudioApi = {
   providers,
   workspace,
   agent,
+  cli,
   backup,
   mcp,
   clipboard: clipboardBridge,

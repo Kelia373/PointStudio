@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>PointStudio Icon B — Branch &amp; Crystallize (分叉结晶树)</title>
+  <defs>
+    <linearGradient id="b_bg" x1="512" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1D2231"/>
+      <stop offset="52%" stop-color="#11141D"/>
+      <stop offset="100%" stop-color="#090B10"/>
+    </linearGradient>
+    <radialGradient id="b_spill" cx="620" cy="420" r="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9E8CFC" stop-opacity="0.24"/>
+      <stop offset="55%" stop-color="#3FD9C4" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="b_rim" x1="512" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="22%" stop-color="#FFFFFF" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#3FD9C4" stop-opacity="0.16"/>
+    </linearGradient>
+    <linearGradient id="b_trunk" x1="320" y1="240" x2="320" y2="790" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#D4DAE8"/>
+      <stop offset="100%" stop-color="#8B94AA"/>
+    </linearGradient>
+    <linearGradient id="b_arc1" x1="320" y1="360" x2="720" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E7EBF4"/>
+      <stop offset="100%" stop-color="#9E8CFC"/>
+    </linearGradient>
+    <linearGradient id="b_arc2" x1="320" y1="620" x2="680" y2="540" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B0B8CB"/>
+      <stop offset="100%" stop-color="#3FD9C4"/>
+    </linearGradient>
+    <linearGradient id="b_node1" x1="630" y1="290" x2="760" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DDD6FE"/>
+      <stop offset="50%" stop-color="#9E8CFC"/>
+      <stop offset="100%" stop-color="#5DA9FF"/>
+    </linearGradient>
+    <linearGradient id="b_node2" x1="590" y1="530" x2="700" y2="640" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A7F3D0"/>
+      <stop offset="50%" stop-color="#3FD9C4"/>
+      <stop offset="100%" stop-color="#22A99A"/>
+    </linearGradient>
+    <filter id="b_glow1" x="560" y="220" width="276" height="276" filterUnits="userSpaceOnUse">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="20" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="b_glow2" x="520" y="480" width="250" height="250" filterUnits="userSpaceOnUse">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="16" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="b_clip"><rect x="64" y="64" width="896" height="896" rx="204"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#b_clip)">
+    <rect x="64" y="64" width="896" height="896" rx="204" fill="url(#b_bg)"/>
+    <circle cx="620" cy="420" r="360" fill="url(#b_spill)"/>
+  </g>
+  <rect x="66" y="66" width="892" height="892" rx="202" stroke="url(#b_rim)" stroke-width="4"/>
+
+  <!-- Branching Topology (Subtly evokes an architectural P-tree) -->
+  <!-- Secondary branch to crystallized teal node -->
+  <path d="M336 690V642C336 606 364 584 404 584H610" stroke="url(#b_arc2)" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.88"/>
+  <!-- Primary curved branch looping to Iris focal node -->
+  <path d="M336 530V394C336 334 384 294 452 294H570C646 294 698 338 698 398" stroke="url(#b_arc1)" stroke-width="52" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Main Vertical Spine Trunk -->
+  <path d="M336 778V264" stroke="url(#b_trunk)" stroke-width="64" stroke-linecap="round"/>
+
+  <!-- Root Origin Anchor -->
+  <circle cx="336" cy="774" r="24" fill="#12151E" stroke="#E8EBF3" stroke-width="14"/>
+  <!-- Top Trunk Anchor -->
+  <circle cx="336" cy="264" r="18" fill="#12151E"/>
+
+  <!-- Node 1: Active Focal Iris Node -->
+  <g filter="url(#b_glow1)">
+    <circle cx="698" cy="398" r="68" fill="url(#b_node1)"/>
+  </g>
+  <circle cx="698" cy="398" r="66" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="3"/>
+  <ellipse cx="678" cy="374" rx="20" ry="12" transform="rotate(-30 678 374)" fill="#FFFFFF" fill-opacity="0.45"/>
+
+  <!-- Node 2: Crystallized Emerald/Teal Decision Node -->
+  <g filter="url(#b_glow2)">
+    <circle cx="642" cy="584" r="52" fill="url(#b_node2)"/>
+  </g>
+  <circle cx="642" cy="584" r="50" stroke="#FFFFFF" stroke-opacity="0.38" stroke-width="2.5"/>
+  <!-- Subtle check glyph inside crystallized node -->
+  <path d="M622 585L636 599L664 570" stroke="#0B1615" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

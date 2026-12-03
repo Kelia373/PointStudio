@@ -1,0 +1,4808 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" data-palette="iris" data-light="std soft" data-density="default">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PointStudio — Desktop AI & CLI Agent Workbench</title>
+  <style>
+    /* =========================================================================
+       1. Design Tokens — Orthogonal Theme × Palette × Optical Light × Density
+       ========================================================================= */
+    @property --orbit-angle {
+      syntax: '<angle>';
+      initial-value: 0deg;
+      inherits: false;
+    }
+
+    :root {
+      --font-sans: "Inter", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas, Menlo, monospace;
+
+      /* Density Multiplier (scales spacing/padding only; typography stays fixed) */
+      --density: 1;
+
+      /* Radii — Soft Nested System */
+      --radius-xs: 6px;
+      --radius-sm: 9px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-pill: 999px;
+
+      /* Motion Durations */
+      --dur-press: 80ms;
+      --dur-hover: 120ms;
+      --dur-toggle: 180ms;
+      --dur-panel: 250ms;
+      --dur-view: 320ms;
+      --dur-reveal: 480ms;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-reveal: cubic-bezier(0.38, 0, 0.08, 1);
+
+      /* Layout Dimensions */
+      --titlebar-h: 42px;
+      --sidebar-w: 256px;
+      --right-w: 320px;
+
+      /* Theme Reveal Coordinates */
+      --reveal-x: 50vw;
+      --reveal-y: 50vh;
+    }
+
+    [data-density="compact"] { --density: 0.85; }
+    [data-density="default"] { --density: 1; }
+    [data-density="cozy"]    { --density: 1.15; }
+
+    /* Dark Mode — Cool Midnight Slate (Default) */
+    [data-theme="dark"] {
+      --bg-inset: #0E1013;
+      --bg: #121519;
+      --surface: #1A1B1F;
+      --surface-2: #222329;
+      --surface-3: #2B2C33;
+
+      --border: rgba(255, 255, 255, 0.07);
+      --border-strong: rgba(255, 255, 255, 0.13);
+      --border-float: #46505F;
+
+      --text: #E7E8EB;
+      --text-2: #A7ABB4;
+      --text-3: #8B909A;
+      --text-faint: #7C828C;
+      --glyph-faint: #676B74;
+
+      /* Dedicated Semantic Channels */
+      --green: #46B983;
+      --green-soft: rgba(70, 185, 131, 0.14);
+      --green-border: rgba(70, 185, 131, 0.28);
+      --amber: #E0A23C;
+      --amber-soft: rgba(224, 162, 60, 0.14);
+      --amber-border: rgba(224, 162, 60, 0.30);
+      --red: #F06568;
+      --red-soft: rgba(240, 101, 104, 0.14);
+      --blue: #5DA9E0;
+      --blue-soft: rgba(93, 169, 224, 0.14);
+
+      /* Git Diff */
+      --diff-add: #3FB950;
+      --diff-add-bg: rgba(63, 185, 80, 0.10);
+      --diff-mod: #E3A008;
+      --diff-del: #F0616D;
+      --diff-del-bg: rgba(240, 97, 109, 0.10);
+
+      /* Syntax */
+      --syn-kw: #C5A5FF;
+      --syn-fn: #79B8FF;
+      --syn-str: #85E89D;
+      --syn-type: #FFCB6B;
+      --syn-num: #F78C6C;
+      --syn-com: #6E7681;
+
+      /* Material Light Rim & Shadows */
+      --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.065);
+      --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.28), 0 8px 24px rgba(0, 0, 0, 0.24);
+      --shadow-float: 0 4px 12px rgba(0, 0, 0, 0.38), 0 16px 36px rgba(0, 0, 0, 0.36);
+      --shadow-dock: 0 4px 16px rgba(0, 0, 0, 0.42), 0 14px 34px rgba(0, 0, 0, 0.34);
+      --backdrop-scrim: rgba(7, 9, 12, 0.78);
+      --ambient-opacity: 0.09;
+      --spotlight-color: rgba(255, 255, 255, 0.045);
+
+      /* Brand tile dark */
+      --brand-bg-1: #1C1F2E;
+      --brand-bg-2: #0E1016;
+      --brand-stroke: rgba(255, 255, 255, 0.16);
+      --brand-letter: #F4F5F8;
+    }
+
+    /* Light Mode — Crisp Porcelain */
+    [data-theme="light"] {
+      --bg-inset: #FFFFFF;
+      --bg: #FBFBFC;
+      --surface: #FFFFFF;
+      --surface-2: #F2F2F5;
+      --surface-3: #E8E8EC;
+
+      --border: rgba(15, 18, 25, 0.09);
+      --border-strong: rgba(15, 18, 25, 0.16);
+      --border-float: #9B958C;
+
+      --text: #1D2129;
+      --text-2: #4E5560;
+      --text-3: #5C636E;
+      --text-faint: #6D7480;
+      --glyph-faint: #8B929D;
+
+      --green: #137A52;
+      --green-soft: rgba(19, 122, 82, 0.10);
+      --green-border: rgba(19, 122, 82, 0.24);
+      --amber: #9A6106;
+      --amber-soft: rgba(143, 90, 5, 0.10);
+      --amber-border: rgba(143, 90, 5, 0.26);
+      --red: #C0272C;
+      --red-soft: rgba(192, 39, 44, 0.10);
+      --blue: #1F6BA3;
+      --blue-soft: rgba(31, 107, 163, 0.10);
+
+      --diff-add: #1A7F37;
+      --diff-add-bg: rgba(26, 127, 55, 0.09);
+      --diff-mod: #9A6700;
+      --diff-del: #CF222E;
+      --diff-del-bg: rgba(207, 34, 46, 0.08);
+
+      --syn-kw: #6E56CF;
+      --syn-fn: #1D4ED8;
+      --syn-str: #137A52;
+      --syn-type: #9A6106;
+      --syn-num: #C2410C;
+      --syn-com: #7C828C;
+
+      --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+      --shadow-card: 0 1px 2px rgba(15, 18, 25, 0.05), 0 4px 12px rgba(15, 18, 25, 0.05);
+      --shadow-float: 0 4px 12px rgba(15, 18, 25, 0.09), 0 14px 30px rgba(15, 18, 25, 0.08);
+      --shadow-dock: 0 2px 8px rgba(15, 18, 25, 0.07), 0 12px 28px rgba(15, 18, 25, 0.08);
+      --backdrop-scrim: rgba(15, 18, 25, 0.56);
+      --ambient-opacity: 0.055;
+      --spotlight-color: rgba(15, 18, 25, 0.035);
+
+      --brand-bg-1: #FFFFFF;
+      --brand-bg-2: #ECEEF3;
+      --brand-stroke: rgba(15, 18, 25, 0.12);
+      --brand-letter: #1D2129;
+    }
+
+    /* Palette 1: Iris (Default — 靛紫 / 丁香紫) */
+    [data-theme="dark"][data-palette="iris"] {
+      --accent: #9E8CFC;
+      --accent-hover: #B0A2FF;
+      --text-on-accent: #121316;
+      --accent-soft: rgba(158, 140, 252, 0.14);
+      --accent-soft-2: rgba(158, 140, 252, 0.08);
+      --accent-border: rgba(158, 140, 252, 0.28);
+      --accent-halo: rgba(158, 140, 252, 0.20);
+      --orbit-secondary: #5DA9E0;
+    }
+    [data-theme="light"][data-palette="iris"] {
+      --accent: #6E56CF;
+      --accent-hover: #5F48C0;
+      --text-on-accent: #FFFFFF;
+      --accent-soft: rgba(110, 86, 207, 0.10);
+      --accent-soft-2: rgba(110, 86, 207, 0.06);
+      --accent-border: rgba(110, 86, 207, 0.24);
+      --accent-halo: rgba(110, 86, 207, 0.16);
+      --orbit-secondary: #2563EB;
+    }
+
+    /* Palette 2: Cobalt (冰川电光蓝) */
+    [data-theme="dark"][data-palette="cobalt"] {
+      --accent: #64B5FF;
+      --accent-hover: #85C5FF;
+      --text-on-accent: #0F141C;
+      --accent-soft: rgba(100, 181, 255, 0.14);
+      --accent-soft-2: rgba(100, 181, 255, 0.08);
+      --accent-border: rgba(100, 181, 255, 0.28);
+      --accent-halo: rgba(100, 181, 255, 0.20);
+      --orbit-secondary: #9E8CFC;
+    }
+    [data-theme="light"][data-palette="cobalt"] {
+      --accent: #2563EB;
+      --accent-hover: #1D4ED8;
+      --text-on-accent: #FFFFFF;
+      --accent-soft: rgba(37, 99, 235, 0.10);
+      --accent-soft-2: rgba(37, 99, 235, 0.06);
+      --accent-border: rgba(37, 99, 235, 0.24);
+      --accent-halo: rgba(37, 99, 235, 0.15);
+      --orbit-secondary: #0D9488;
+    }
+
+    /* Palette 3: Teal (极光翡翠青) */
+    [data-theme="dark"][data-palette="teal"] {
+      --accent: #3FD9C4;
+      --accent-hover: #64E5D3;
+      --text-on-accent: #0D1615;
+      --accent-soft: rgba(63, 217, 196, 0.14);
+      --accent-soft-2: rgba(63, 217, 196, 0.08);
+      --accent-border: rgba(63, 217, 196, 0.28);
+      --accent-halo: rgba(63, 217, 196, 0.20);
+      --orbit-secondary: #64B5FF;
+    }
+    [data-theme="light"][data-palette="teal"] {
+      --accent: #0D9488;
+      --accent-hover: #0F766E;
+      --text-on-accent: #FFFFFF;
+      --accent-soft: rgba(13, 148, 136, 0.10);
+      --accent-soft-2: rgba(13, 148, 136, 0.06);
+      --accent-border: rgba(13, 148, 136, 0.24);
+      --accent-halo: rgba(13, 148, 136, 0.15);
+      --orbit-secondary: #2563EB;
+    }
+
+    /* =========================================================================
+       2. View Transition API — Radial Feathered Theme Reveal (480ms)
+       ========================================================================= */
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+      animation: none;
+      mix-blend-mode: normal;
+    }
+    ::view-transition-old(root) {
+      z-index: 1;
+    }
+    ::view-transition-new(root) {
+      z-index: 9999;
+      will-change: clip-path, -webkit-mask-image, mask-image;
+    }
+
+    /* =========================================================================
+       3. Reset & Base
+       ========================================================================= */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--text);
+      background: var(--bg);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      cursor: pointer;
+      outline: none;
+    }
+
+    textarea, input {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      outline: none;
+    }
+
+    svg.icon {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    svg.icon-sm {
+      width: 14px;
+      height: 14px;
+    }
+    svg.icon-xs {
+      width: 12px;
+      height: 12px;
+    }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--border-strong);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--text-faint);
+    }
+
+    /* =========================================================================
+       4. Optical Light Layer — Space-Separated Additive Tokens (1:1 light.css)
+          off | soft | std soft | vivid std soft
+       ========================================================================= */
+    .ambient-field {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0;
+      transition: opacity 400ms var(--ease-out);
+      overflow: hidden;
+    }
+    .ambient-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(110px);
+      will-change: transform;
+    }
+    .ambient-orb-1 {
+      width: 580px;
+      height: 580px;
+      top: -180px;
+      left: 22%;
+      background: radial-gradient(circle, var(--accent), transparent 70%);
+      animation: ambientDrift1 18s ease-in-out infinite alternate;
+    }
+    .ambient-orb-2 {
+      width: 480px;
+      height: 480px;
+      bottom: -160px;
+      right: 16%;
+      background: radial-gradient(circle, var(--orbit-secondary), transparent 70%);
+      animation: ambientDrift2 22s ease-in-out infinite alternate;
+    }
+    [data-light~="vivid"] .ambient-field {
+      opacity: var(--ambient-opacity);
+    }
+    @keyframes ambientDrift1 {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(60px, 40px) scale(1.08); }
+    }
+    @keyframes ambientDrift2 {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(-50px, -35px) scale(1.06); }
+    }
+
+    /* Material Elevation helper: active whenever "std" token is present */
+    .elevated-card {
+      box-shadow: none;
+      transition: box-shadow var(--dur-toggle) var(--ease-out), border-color var(--dur-hover) var(--ease-out);
+    }
+    [data-light~="std"] .elevated-card {
+      box-shadow: var(--rim-top), var(--shadow-card);
+    }
+    [data-light~="std"] .elevated-float {
+      box-shadow: var(--rim-top), var(--shadow-float);
+    }
+
+    /* Pointer spotlight on sidebar/cards in vivid mode ONLY */
+    .spotlight-surface {
+      position: relative;
+    }
+    [data-light~="vivid"] .spotlight-surface::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      border-radius: inherit;
+      background: radial-gradient(260px circle at var(--mx, -999px) var(--my, -999px), var(--spotlight-color), transparent 70%);
+      opacity: 1;
+      z-index: 0;
+    }
+
+    /* Status Dot Glow: active whenever "soft" token is present */
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: inline-block;
+    }
+    .status-dot.green {
+      background: var(--green);
+    }
+    .status-dot.amber {
+      background: var(--amber);
+    }
+    .status-dot.accent {
+      background: var(--accent);
+    }
+    [data-light~="soft"] .status-dot.green.pulse {
+      box-shadow: 0 0 8px var(--green);
+      animation: dotPulse 1.8s ease-in-out infinite;
+    }
+    [data-light~="soft"] .status-dot.amber.pulse {
+      box-shadow: 0 0 8px var(--amber);
+      animation: dotPulse 1.4s ease-in-out infinite;
+    }
+    @keyframes dotPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.55; transform: scale(0.88); }
+    }
+
+    /* =========================================================================
+       5. App Shell — Top Titlebar + Classic 3-Pane Workbench
+       ========================================================================= */
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+    }
+
+    /* --- Top Window Chrome (42px single row, strict nowrap) --- */
+    .titlebar {
+      height: var(--titlebar-h);
+      min-height: var(--titlebar-h);
+      background: var(--bg-inset);
+      border-bottom: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      padding: 0 12px;
+      gap: 12px;
+      white-space: nowrap;
+      position: relative;
+      z-index: 30;
+    }
+
+    .tb-left, .tb-center, .tb-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .tb-center {
+      justify-content: center;
+    }
+    .tb-right {
+      justify-content: flex-end;
+    }
+
+    /* Sculptural Brand Icon P· */
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      position: relative;
+      background: linear-gradient(160deg, var(--brand-bg-1), var(--brand-bg-2));
+      border: 1px solid var(--brand-stroke);
+      box-shadow: var(--rim-top), 0 1px 3px rgba(0, 0, 0, 0.25);
+    }
+    .brand-mark svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .tb-icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-xs);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-2);
+      transition: background var(--dur-hover), color var(--dur-hover), transform var(--dur-press);
+      flex-shrink: 0;
+    }
+    .tb-icon-btn:hover {
+      background: var(--surface-3);
+      color: var(--text);
+    }
+    .tb-icon-btn:active {
+      transform: scale(0.95);
+    }
+    .tb-icon-btn.active {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    .tb-divider {
+      width: 1px;
+      height: 14px;
+      background: var(--border-strong);
+      margin: 0 2px;
+      flex-shrink: 0;
+    }
+
+    /* Active Workspace Pill */
+    .workspace-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 26px;
+      padding: 0 8px;
+      border-radius: var(--radius-xs);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text);
+      transition: background var(--dur-hover), border-color var(--dur-hover);
+      flex-shrink: 0;
+    }
+    .workspace-pill:hover {
+      background: var(--surface-2);
+      border-color: var(--border-strong);
+    }
+    .workspace-pill .ws-role {
+      color: var(--text-3);
+      font-size: 11px;
+    }
+    .ro-badge {
+      font-size: 10.5px;
+      font-weight: 500;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--surface-2);
+      color: var(--text-2);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+    }
+
+    /* Center Session Title + Locked Agent Badge */
+    .session-title {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text);
+      letter-spacing: -0.01em;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 240px;
+    }
+    .agent-lock-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: var(--radius-pill);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--text-2);
+      flex-shrink: 0;
+      transition: background var(--dur-hover), border-color var(--dur-hover);
+      position: relative;
+    }
+    .agent-lock-pill:hover {
+      background: var(--surface-2);
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+    .agent-lock-pill .lock-ic {
+      color: var(--text-3);
+    }
+    .agent-lock-pill .model-name {
+      color: var(--text-3);
+    }
+
+    /* Right Telemetry + Controls */
+    .telemetry-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 26px;
+      padding: 0 8px;
+      border-radius: var(--radius-xs);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-2);
+      flex-shrink: 0;
+    }
+    .telemetry-bar {
+      width: 24px;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--surface-3);
+      overflow: hidden;
+    }
+    .telemetry-bar > span {
+      display: block;
+      height: 100%;
+      width: 38%;
+      background: var(--accent);
+      border-radius: 99px;
+    }
+
+    /* Compact Control Pill Buttons in Titlebar */
+    .tb-pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 8px;
+      border-radius: var(--radius-xs);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--text-2);
+      transition: background var(--dur-hover), border-color var(--dur-hover), color var(--dur-hover);
+      flex-shrink: 0;
+    }
+    .tb-pill-btn:hover {
+      background: var(--surface-2);
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+    .swatch-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+    }
+
+    /* Popover Menu (Palette / Light / Model Lock Info) */
+    .popover-anchor {
+      position: relative;
+      display: inline-flex;
+    }
+    .popover-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      min-width: 196px;
+      padding: 6px;
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.97) translateY(-2px);
+      transform-origin: top right;
+      transition: opacity var(--dur-hover) var(--ease-out), transform var(--dur-hover) var(--ease-out);
+    }
+    .popover-menu.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: scale(1) translateY(0);
+    }
+    .popover-title {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-faint);
+      padding: 4px 8px 6px;
+    }
+    .popover-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: var(--radius-xs);
+      font-size: 12px;
+      color: var(--text-2);
+      text-align: left;
+      transition: background var(--dur-hover), color var(--dur-hover);
+    }
+    .popover-item:hover {
+      background: var(--surface-3);
+      color: var(--text);
+    }
+    .popover-item.active {
+      background: var(--accent-soft);
+      color: var(--text);
+    }
+    .popover-item .item-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .popover-item .item-sub {
+      font-size: 11px;
+      color: var(--text-faint);
+    }
+
+    /* =========================================================================
+       6. Three-Pane Workspace Grid
+       ========================================================================= */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* --- Pane 1: Left Sidebar (256px, --bg-inset) --- */
+    .sidebar {
+      width: var(--sidebar-w);
+      min-width: var(--sidebar-w);
+      background: var(--bg-inset);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: width var(--dur-panel) var(--ease-out), min-width var(--dur-panel) var(--ease-out), opacity var(--dur-toggle);
+    }
+    .sidebar.collapsed {
+      width: 0;
+      min-width: 0;
+      border-right-color: transparent;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .sb-nav {
+      padding: 10px 8px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sb-action-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 31px;
+      padding: 0 9px;
+      border-radius: var(--radius-xs);
+      font-size: 12.5px;
+      color: var(--text-2);
+      transition: background var(--dur-hover), color var(--dur-hover);
+    }
+    .sb-action-row:hover {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .sb-action-row.primary-row {
+      background: var(--accent-soft-2);
+      color: var(--text);
+      font-weight: 500;
+    }
+    .sb-action-row.primary-row:hover {
+      background: var(--accent-soft);
+    }
+    .sb-action-row.primary-row .icon {
+      color: var(--accent);
+    }
+    .sb-action-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .kbd-hint {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-faint);
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    /* Session Tree */
+    .sb-tree {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .ws-group-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 8px 5px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-3);
+      letter-spacing: 0.02em;
+    }
+    .ws-group-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ws-group-count {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-faint);
+      font-weight: 400;
+    }
+    .session-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .session-row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      height: 32px;
+      padding: 0 8px 0 11px;
+      border-radius: var(--radius-xs);
+      font-size: 12.5px;
+      color: var(--text-2);
+      transition: background var(--dur-hover), color var(--dur-hover);
+      text-align: left;
+      width: 100%;
+    }
+    .session-row:hover {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .session-row.active {
+      background: var(--surface-2);
+      color: var(--text);
+      font-weight: 500;
+    }
+    .session-row.active::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 6px;
+      bottom: 6px;
+      width: 2px;
+      border-radius: 2px;
+      background: var(--accent);
+    }
+    .session-row-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      min-width: 0;
+    }
+
+    /* Compact Status Pills in Sidebar */
+    .mini-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 18px;
+      padding: 0 6px;
+      border-radius: var(--radius-pill);
+      font-size: 10.5px;
+      font-weight: 500;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .mini-pill.running {
+      background: var(--green-soft);
+      color: var(--green);
+      border: 1px solid var(--green-border);
+    }
+    .mini-pill.approval {
+      background: var(--amber-soft);
+      color: var(--amber);
+      border: 1px solid var(--amber-border);
+    }
+    .mini-pill.confirm {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+    }
+    .mini-time {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-faint);
+      flex-shrink: 0;
+    }
+
+    /* Sidebar Footer */
+    .sb-footer {
+      height: 40px;
+      padding: 0 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-3);
+      flex-shrink: 0;
+    }
+    .sb-footer-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 6px;
+      border-radius: var(--radius-xs);
+      color: var(--text-2);
+      transition: background var(--dur-hover), color var(--dur-hover);
+    }
+    .sb-footer-btn:hover {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .runtime-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text-3);
+    }
+
+    /* =========================================================================
+       7. Pane 2: Center CLI Execution & Chat Stage (--bg)
+       ========================================================================= */
+    .center-stage {
+      flex: 1;
+      min-width: 0;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .stream-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 28px 46px;
+      user-select: text;
+    }
+
+    .stream-column {
+      max-width: 780px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* User Message — Right-aligned tinted pill/box, NO avatar */
+    .msg-user-wrap {
+      display: flex;
+      justify-content: flex-end;
+      width: 100%;
+    }
+    .msg-user {
+      max-width: 78%;
+      padding: 10px 14px;
+      border-radius: 13px 13px 4px 13px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--text);
+      font-size: 14.5px;
+      line-height: 1.62;
+    }
+    .inline-img-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      vertical-align: baseline;
+      padding: 1px 7px;
+      margin: 0 2px;
+      border-radius: var(--radius-xs);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background var(--dur-hover), border-color var(--dur-hover), transform var(--dur-press);
+    }
+    .inline-img-chip:hover {
+      background: var(--surface-2);
+      border-color: var(--accent);
+    }
+
+    /* Assistant Message — Frameless flat Markdown directly on --bg */
+    .msg-assistant {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: 100%;
+    }
+    .assistant-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-3);
+      user-select: none;
+    }
+    .agent-avatar {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .assistant-name {
+      color: var(--text);
+      font-weight: 500;
+    }
+    .meta-model-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-3);
+    }
+    .meta-dot {
+      color: var(--glyph-faint);
+    }
+
+    /* Minimal Borderless Collapsible Thinking Row */
+    .thinking-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .thinking-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-3);
+      width: fit-content;
+      padding: 2px 0;
+      transition: color var(--dur-hover);
+      user-select: none;
+    }
+    .thinking-toggle:hover {
+      color: var(--text-2);
+    }
+    .thinking-toggle .chev {
+      transition: transform var(--dur-toggle) var(--ease-out);
+    }
+    .thinking-wrap.open .thinking-toggle .chev {
+      transform: rotate(90deg);
+    }
+    .thinking-body {
+      display: none;
+      padding-left: 12px;
+      margin-left: 6px;
+      border-left: 1.5px solid var(--border-strong);
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: var(--text-3);
+    }
+    .thinking-wrap.open .thinking-body {
+      display: block;
+    }
+
+    /* Assistant Flat Markdown Prose */
+    .prose {
+      font-size: 15px;
+      line-height: 1.68;
+      color: var(--text);
+    }
+    .prose p + p {
+      margin-top: 10px;
+    }
+    .prose code {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .prose strong {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    /* --- CLI Tool & Execution Cards --- */
+    .cli-card {
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .cli-card-header {
+      height: 36px;
+      padding: 0 12px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      text-align: left;
+      transition: background var(--dur-hover);
+      user-select: none;
+    }
+    .cli-card.collapsed .cli-card-header {
+      border-bottom-color: transparent;
+    }
+    .cli-card-header:hover {
+      background: var(--surface-3);
+    }
+    .cli-h-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+    .cli-tag {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text-2);
+      flex-shrink: 0;
+    }
+    .cli-tag.bash {
+      color: var(--blue);
+      border-color: rgba(93, 169, 224, 0.28);
+      background: var(--blue-soft);
+    }
+    .cli-tag.diff {
+      color: var(--accent);
+      border-color: var(--accent-border);
+      background: var(--accent-soft-2);
+    }
+    .cli-path {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .cli-cwd {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-faint);
+      flex-shrink: 0;
+    }
+    .cli-h-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+      font-size: 11.5px;
+      color: var(--text-3);
+    }
+    .cli-chev {
+      color: var(--text-3);
+      transition: transform var(--dur-toggle) var(--ease-out);
+    }
+    .cli-card.collapsed .cli-chev {
+      transform: rotate(-90deg);
+    }
+    .cli-card-body {
+      display: block;
+    }
+    .cli-card.collapsed .cli-card-body {
+      display: none;
+    }
+
+    /* Code Block inside Read Card */
+    .code-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.62;
+    }
+    .code-table td {
+      padding: 0 12px;
+      vertical-align: top;
+      white-space: pre;
+    }
+    .code-table tr:first-child td {
+      padding-top: 8px;
+    }
+    .code-table tr:last-child td {
+      padding-bottom: 8px;
+    }
+    .code-ln {
+      width: 44px;
+      text-align: right;
+      color: var(--glyph-faint);
+      user-select: none;
+      border-right: 1px solid var(--border);
+      padding-right: 10px !important;
+    }
+    .code-src {
+      color: var(--text);
+      padding-left: 12px !important;
+    }
+    .code-hl-row {
+      background: var(--accent-soft-2);
+    }
+    .kw { color: var(--syn-kw); }
+    .fn { color: var(--syn-fn); }
+    .str { color: var(--syn-str); }
+    .typ { color: var(--syn-type); }
+    .num { color: var(--syn-num); }
+    .com { color: var(--syn-com); }
+
+    /* Terminal Output inside Bash Card */
+    .term-body {
+      padding: 10px 14px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.65;
+      color: var(--text-2);
+      background: var(--surface);
+    }
+    .term-line {
+      display: flex;
+      gap: 8px;
+      white-space: pre-wrap;
+    }
+    .term-ok { color: var(--green); }
+    .term-run { color: var(--amber); }
+    .term-dim { color: var(--text-faint); }
+    .term-bold { color: var(--text); font-weight: 500; }
+
+    /* Diff Summary Card */
+    .diff-stats {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      display: inline-flex;
+      gap: 6px;
+    }
+    .stat-add { color: var(--diff-add); }
+    .stat-del { color: var(--diff-del); }
+
+    .diff-file-list {
+      display: flex;
+      flex-direction: column;
+    }
+    .diff-file-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 12px;
+      border-top: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      transition: background var(--dur-hover);
+      cursor: pointer;
+    }
+    .diff-file-row:first-child {
+      border-top: none;
+    }
+    .diff-file-row:hover {
+      background: var(--surface-2);
+    }
+    .diff-file-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text);
+    }
+    .git-badge {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .git-badge.mod {
+      color: var(--diff-mod);
+      background: rgba(227, 160, 8, 0.14);
+    }
+    .git-badge.add {
+      color: var(--diff-add);
+      background: var(--diff-add-bg);
+    }
+    .diff-snippet {
+      display: none;
+      border-top: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.55;
+      padding: 6px 0;
+      background: var(--bg);
+    }
+    .diff-snippet.open {
+      display: block;
+    }
+    .diff-line {
+      padding: 0 12px;
+      white-space: pre;
+    }
+    .diff-line.add {
+      background: var(--diff-add-bg);
+      color: var(--diff-add);
+    }
+    .diff-line.del {
+      background: var(--diff-del-bg);
+      color: var(--diff-del);
+    }
+    .diff-line.ctx {
+      color: var(--text-3);
+    }
+
+    /* =========================================================================
+       7.5 Inline Plan Review / Approval Card (OMP Style)
+       ========================================================================= */
+    .plan-review-card {
+      display: none;
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      border: 1px solid var(--amber-border);
+      border-top: 2px solid var(--amber);
+      overflow: hidden;
+      animation: planSlideIn var(--dur-panel) var(--ease-out);
+    }
+    .plan-review-card.visible {
+      display: block;
+    }
+    @keyframes planSlideIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .plan-header {
+      height: 38px;
+      padding: 0 14px;
+      background: var(--amber-soft);
+      border-bottom: 1px solid var(--amber-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      user-select: none;
+    }
+    .plan-h-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--amber);
+    }
+    .plan-h-meta {
+      font-size: 11.5px;
+      color: var(--text-3);
+      font-family: var(--font-mono);
+    }
+    .plan-body {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .plan-lead {
+      font-size: 13px;
+      color: var(--text-2);
+      line-height: 1.55;
+    }
+    .plan-steps {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .plan-step-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: var(--radius-xs);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--text);
+    }
+    .plan-step-num {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      color: var(--amber);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .plan-step-text code {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .plan-footer {
+      padding: 10px 14px;
+      background: var(--surface-2);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      user-select: none;
+    }
+    .plan-footer-hint {
+      font-size: 11.5px;
+      color: var(--text-3);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .plan-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .plan-btn {
+      height: 29px;
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background var(--dur-hover), border-color var(--dur-hover), transform var(--dur-press);
+    }
+    .plan-btn:active {
+      transform: scale(0.97);
+    }
+    .plan-btn.primary {
+      background: var(--accent);
+      color: var(--text-on-accent);
+      font-weight: 600;
+    }
+    .plan-btn.primary:hover {
+      background: var(--accent-hover);
+    }
+    .plan-btn.secondary {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+    }
+    .plan-btn.secondary:hover {
+      background: var(--surface-3);
+    }
+    .plan-btn.ghost-danger {
+      color: var(--text-3);
+      padding: 0 9px;
+    }
+    .plan-btn.ghost-danger:hover {
+      background: var(--red-soft);
+      color: var(--red);
+    }
+
+    /* =========================================================================
+       8. Bottom Floating Step Rail + Composer Dock (.lux-orbit + Approval Halo)
+       ========================================================================= */
+    .dock-region {
+      padding: 6px 28px 16px;
+      background: var(--bg);
+      position: relative;
+      z-index: 10;
+    }
+    /* Soft smooth fade-out mask above Step Rail (--bg -> transparent) */
+    .dock-region::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 100%;
+      height: 44px;
+      pointer-events: none;
+      background: linear-gradient(
+        to top,
+        var(--bg) 0%,
+        color-mix(in srgb, var(--bg) 80%, transparent) 42%,
+        transparent 100%
+      );
+    }
+    .dock-inner {
+      max-width: 780px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 9px;
+    }
+
+    /* Step Rail — Sharp crisp pill, NO blurry glowing text */
+    .step-rail {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 29px;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      font-size: 12px;
+      color: var(--text-2);
+      white-space: nowrap;
+      max-width: 100%;
+    }
+    .step-rail .step-idx {
+      font-weight: 600;
+      color: var(--text);
+    }
+    .step-rail .step-sep {
+      color: var(--glyph-faint);
+    }
+    .step-rail .step-diff {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* Composer Wrapper with GPU-masked Conic Running Orbit (.lux-orbit) */
+    .composer-shell {
+      position: relative;
+      width: 100%;
+      border-radius: var(--radius-lg);
+      transition: box-shadow 300ms var(--ease-out);
+    }
+
+    /* Outer Halo (active whenever "soft" token is present) */
+    [data-light~="soft"] .composer-shell[data-state="running"] {
+      box-shadow: 0 0 24px -4px var(--accent-halo), var(--shadow-dock);
+    }
+
+    /* Approval Breathing Halo (1400ms --amber) */
+    [data-light~="soft"] .composer-shell[data-state="approval"] {
+      animation: approvalBreath 1400ms ease-in-out infinite;
+    }
+    @keyframes approvalBreath {
+      0%, 100% {
+        box-shadow: 0 0 0 1px var(--amber-border), 0 0 14px -2px rgba(224, 162, 60, 0.22), var(--shadow-dock);
+      }
+      50% {
+        box-shadow: 0 0 0 1px var(--amber), 0 0 28px 0px rgba(224, 162, 60, 0.42), var(--shadow-dock);
+      }
+    }
+
+    /* Pure CSS Masked Conic Orbit Beam (1.5px border rotation, zero repaint) */
+    .lux-orbit-ring {
+      position: absolute;
+      inset: -1px;
+      border-radius: calc(var(--radius-lg) + 1px);
+      padding: 1.5px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 280ms var(--ease-out);
+      background: conic-gradient(
+        from var(--orbit-angle),
+        transparent 0deg,
+        transparent 215deg,
+        var(--accent) 275deg,
+        var(--orbit-secondary) 325deg,
+        transparent 360deg
+      );
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+      animation: orbitSpin 2.8s linear infinite;
+      z-index: 2;
+    }
+    [data-light~="soft"] .composer-shell[data-state="running"] .lux-orbit-ring {
+      opacity: 1;
+    }
+    @keyframes orbitSpin {
+      to { --orbit-angle: 360deg; }
+    }
+
+    /* Composer Card */
+    .composer {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      display: flex;
+      flex-direction: column;
+      transition: border-color var(--dur-toggle);
+    }
+    .composer-shell[data-state="approval"] .composer {
+      border-color: var(--amber);
+    }
+    [data-light~="std"] .composer {
+      box-shadow: var(--rim-top);
+    }
+
+    /* Attachment Tray */
+    .attach-tray {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px 2px;
+    }
+    .attach-tray.empty {
+      display: none;
+    }
+    .thumb-card {
+      position: relative;
+      width: 48px;
+      height: 48px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-inset);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color var(--dur-hover), transform var(--dur-press);
+    }
+    .thumb-card:hover {
+      border-color: var(--accent);
+    }
+    .thumb-badge {
+      position: absolute;
+      left: 3px;
+      bottom: 3px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 600;
+      padding: 0 4px;
+      border-radius: 3px;
+      background: rgba(14, 16, 19, 0.85);
+      color: #E7E8EB;
+      line-height: 14px;
+    }
+    /* Corner-crossing circular close button (SVG ×, NOT text) */
+    .thumb-close {
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--surface-3);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      transition: background var(--dur-hover), transform var(--dur-press);
+      z-index: 3;
+    }
+    .thumb-close:hover {
+      background: var(--red);
+      border-color: var(--red);
+      color: #FFFFFF;
+      transform: scale(1.06);
+    }
+
+    /* Input Area */
+    .composer-input-wrap {
+      padding: 8px 14px 4px;
+    }
+    .composer-textarea {
+      width: 100%;
+      min-height: 40px;
+      max-height: 110px;
+      resize: none;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--text);
+    }
+    .composer-textarea::placeholder {
+      color: var(--text-faint);
+    }
+
+    /* Composer Bottom Toolbar */
+    .composer-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px 9px;
+      gap: 8px;
+    }
+    .ct-left, .ct-right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .ct-btn {
+      height: 28px;
+      padding: 0 8px;
+      border-radius: var(--radius-xs);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--text-2);
+      transition: background var(--dur-hover), color var(--dur-hover);
+    }
+    .ct-btn:hover {
+      background: var(--surface-3);
+      color: var(--text);
+    }
+    .ct-icon-only {
+      width: 28px;
+      padding: 0;
+      justify-content: center;
+    }
+
+    .model-lock-readonly {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 8px;
+      border-radius: var(--radius-xs);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--text-3);
+      margin-right: 4px;
+      transition: border-color var(--dur-hover), color var(--dur-hover);
+    }
+    .model-lock-readonly:hover {
+      border-color: var(--border-strong);
+      color: var(--text-2);
+    }
+
+    /* Action Buttons: Stop / Switch Approval / Send */
+    .state-toggle-btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background var(--dur-hover), border-color var(--dur-hover), transform var(--dur-press);
+    }
+    .state-toggle-btn:active {
+      transform: scale(0.97);
+    }
+    .state-toggle-btn.stop-mode {
+      background: var(--surface-3);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+    }
+    .state-toggle-btn.stop-mode:hover {
+      background: var(--red-soft);
+      border-color: rgba(240, 101, 104, 0.35);
+      color: var(--red);
+    }
+    .state-toggle-btn.approval-mode {
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      color: var(--amber);
+    }
+    .state-toggle-btn.approval-mode:hover {
+      filter: brightness(1.08);
+    }
+    .state-toggle-btn.primary-send {
+      background: var(--accent);
+      color: var(--text-on-accent);
+      font-weight: 600;
+    }
+    .state-toggle-btn.primary-send:hover {
+      background: var(--accent-hover);
+    }
+
+    /* =========================================================================
+       9. Pane 3: Right Context Panel (320px Points Board, --bg-inset)
+       ========================================================================= */
+    .right-panel {
+      width: var(--right-w);
+      min-width: var(--right-w);
+      background: var(--bg-inset);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: width var(--dur-panel) var(--ease-out), min-width var(--dur-panel) var(--ease-out), opacity var(--dur-toggle);
+    }
+    .right-panel.collapsed {
+      width: 0;
+      min-width: 0;
+      border-left-color: transparent;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Single-row Compact Segmented Tab Header (NEVER wraps) */
+    .rp-header {
+      height: 42px;
+      min-height: 42px;
+      padding: 0 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      white-space: nowrap;
+    }
+    .segmented-tabs {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .seg-tab {
+      height: 24px;
+      padding: 0 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-3);
+      transition: background var(--dur-hover), color var(--dur-hover);
+      white-space: nowrap;
+    }
+    .seg-tab:hover {
+      color: var(--text-2);
+    }
+    .seg-tab.active {
+      background: var(--surface-3);
+      color: var(--text);
+    }
+
+    .rp-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 12px;
+    }
+    .rp-pane {
+      display: none;
+    }
+    .rp-pane.active {
+      display: block;
+    }
+
+    /* Points Board Outline Tree with Clean Trunk + Curved Branch Connectors */
+    .pb-summary-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      font-size: 11px;
+      color: var(--text-3);
+    }
+    .pb-counters {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+    }
+
+    /* Trunk Root Node */
+    .pb-root {
+      position: relative;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1px solid var(--accent-border);
+      cursor: pointer;
+      transition: border-color var(--dur-hover), background var(--dur-hover);
+    }
+    .pb-root:hover {
+      background: var(--surface-2);
+    }
+    .pb-node-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .pb-node-kind {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .pb-node-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+      line-height: 1.4;
+    }
+    .pb-node-desc {
+      margin-top: 4px;
+      font-size: 11.5px;
+      color: var(--text-3);
+      line-height: 1.45;
+    }
+
+    /* Branch Tree Container — Explicit Left Trunk Line + Rounded L-Branches */
+    .pb-branches {
+      position: relative;
+      margin-left: 16px;
+      padding-left: 18px;
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    /* Continuous vertical trunk spine */
+    .pb-branches::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 34px;
+      width: 1.5px;
+      background: var(--border-strong);
+    }
+
+    .pb-branch-item {
+      position: relative;
+    }
+    /* Rounded branch curve from trunk to node */
+    .pb-branch-item::before {
+      content: "";
+      position: absolute;
+      left: -18px;
+      top: -10px;
+      width: 18px;
+      height: 30px;
+      border-left: 1.5px solid var(--border-strong);
+      border-bottom: 1.5px solid var(--border-strong);
+      border-bottom-left-radius: 10px;
+      pointer-events: none;
+    }
+    .pb-branch-item.active-branch::before {
+      border-left-color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    /* Small connector anchor dot on node left edge */
+    .pb-branch-item::after {
+      content: "";
+      position: absolute;
+      left: -3px;
+      top: 16.5px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--surface-3);
+      border: 1.5px solid var(--border-strong);
+      z-index: 2;
+    }
+    .pb-branch-item.state-done::after {
+      background: var(--green);
+      border-color: var(--green);
+    }
+    .pb-branch-item.state-active::after {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    .pb-branch-item.state-pending::after {
+      background: var(--amber);
+      border-color: var(--amber);
+    }
+
+    .pb-node-card {
+      width: 100%;
+      text-align: left;
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      transition: background var(--dur-hover), border-color var(--dur-hover);
+    }
+    .pb-node-card:hover {
+      background: var(--surface-2);
+      border-color: var(--border-strong);
+    }
+    .pb-branch-item.selected .pb-node-card {
+      border-color: var(--accent-border);
+      background: var(--surface-2);
+    }
+    .pb-branch-item.state-pending .pb-node-card {
+      border-color: var(--amber-border);
+    }
+
+    .pb-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 19px;
+      padding: 0 7px;
+      border-radius: var(--radius-pill);
+      font-size: 10.5px;
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+    .pb-badge.done {
+      background: var(--green-soft);
+      color: var(--green);
+      border: 1px solid var(--green-border);
+    }
+    .pb-badge.exploring {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+    }
+    .pb-badge.pending {
+      background: var(--amber-soft);
+      color: var(--amber);
+      border: 1px solid var(--amber-border);
+    }
+
+    /* Right Panel Footer Quick Actions */
+    .rp-footer {
+      padding: 10px 12px;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .rp-btn {
+      height: 30px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      transition: background var(--dur-hover), border-color var(--dur-hover), transform var(--dur-press);
+    }
+    .rp-btn:hover {
+      background: var(--surface-2);
+    }
+    .rp-btn:active {
+      transform: scale(0.98);
+    }
+    .rp-btn.accent-outline {
+      background: var(--accent-soft-2);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+    .rp-btn.accent-outline:hover {
+      background: var(--accent-soft);
+    }
+
+    /* Files Tab in Right Panel */
+    .rp-files-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .rp-file-card {
+      padding: 9px 10px;
+      border-radius: var(--radius-xs);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: background var(--dur-hover), border-color var(--dur-hover);
+      cursor: pointer;
+    }
+    .rp-file-card:hover {
+      background: var(--surface-2);
+      border-color: var(--border-strong);
+    }
+    .rp-file-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+    .rp-file-dir {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-faint);
+    }
+
+    /* =========================================================================
+       10. Overlays: Lightbox & Fullscreen Points Board Architecture Tree
+       ========================================================================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: var(--backdrop-scrim);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--dur-panel) var(--ease-out);
+    }
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .lightbox-card {
+      width: min(820px, 90vw);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      overflow: hidden;
+      transform: translateY(10px) scale(0.98);
+      transition: transform var(--dur-panel) var(--ease-out);
+    }
+    .modal-backdrop.open .lightbox-card {
+      transform: translateY(0) scale(1);
+    }
+    .lightbox-header {
+      height: 44px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .lightbox-stage {
+      padding: 24px;
+      background: var(--bg-inset);
+      display: flex;
+      justify-content: center;
+    }
+
+    /* Fullscreen Architecture Tree Overlay */
+    .fs-board {
+      position: fixed;
+      inset: var(--titlebar-h) 0 0 0;
+      z-index: 150;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: opacity var(--dur-view) var(--ease-out), transform var(--dur-view) var(--ease-out);
+    }
+    .fs-board.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+    .fs-board-bar {
+      height: 46px;
+      padding: 0 18px;
+      background: var(--bg-inset);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .fs-canvas {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-image: radial-gradient(var(--border-strong) 1px, transparent 1px);
+      background-size: 24px 24px;
+      overflow: hidden;
+      padding: 36px 36px 88px;
+    }
+    .fs-viewport {
+      transform-origin: center center;
+      transition: transform 220ms var(--ease-out);
+    }
+    .fs-tree-grid {
+      display: flex;
+      align-items: center;
+      gap: 0;
+    }
+    .fs-node {
+      width: 264px;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      transition: border-color var(--dur-hover), background var(--dur-hover);
+    }
+    .fs-node:hover {
+      background: var(--surface-2);
+    }
+    .fs-node.root {
+      border-color: var(--accent-border);
+    }
+    .fs-node.sub {
+      width: 224px;
+      padding: 11px 13px;
+    }
+    .fs-col-children {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .fs-branch-row {
+      display: flex;
+      align-items: center;
+      gap: 0;
+    }
+
+    /* Fullscreen Floating Canvas Control Bar */
+    .fs-controls {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      height: 40px;
+      padding: 0 8px 0 10px;
+      border-radius: var(--radius-pill);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .fs-zoom-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+    .fs-zoom-val {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text);
+      min-width: 42px;
+      text-align: center;
+    }
+    .fs-ctrl-btn {
+      height: 28px;
+      padding: 0 9px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      color: var(--text-2);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background var(--dur-hover), color var(--dur-hover);
+    }
+    .fs-ctrl-btn:hover {
+      background: var(--surface-3);
+      color: var(--text);
+    }
+    .fs-ctrl-btn.icon-only {
+      width: 28px;
+      padding: 0;
+      justify-content: center;
+    }
+    .fs-ctrl-btn.accent-btn {
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+      font-weight: 500;
+    }
+    .fs-ctrl-btn.accent-btn:hover {
+      background: var(--accent);
+      color: var(--text-on-accent);
+    }
+    .fs-legend {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 6px;
+      font-size: 11.5px;
+      color: var(--text-3);
+    }
+    .fs-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* Toast — Bottom-Right Safe Zone (never overlaps user bubbles or center stream) */
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 58px;
+      z-index: 300;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      font-size: 12px;
+      color: var(--text);
+      max-width: 300px;
+      line-height: 1.45;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* =========================================================================
+       11. Density Scaling (data-density="compact | default | cozy")
+       ========================================================================= */
+    .sb-action-row { height: calc(31px * var(--density)); }
+    .session-row   { height: calc(32px * var(--density)); }
+    .sb-tree       { gap: calc(14px * var(--density)); padding: calc(10px * var(--density)) 8px; }
+    .stream-scroll { padding: calc(22px * var(--density)) 28px 46px; }
+    .stream-column { gap: calc(18px * var(--density)); }
+    .msg-user      { padding: calc(10px * var(--density)) calc(14px * var(--density)); }
+    .pb-branches   { gap: calc(10px * var(--density)); padding-top: calc(10px * var(--density)); }
+    .pb-node-card  { padding: calc(9px * var(--density)) calc(11px * var(--density)); }
+
+    /* =========================================================================
+       12. Unassigned Session Inline Guidance Banner (When Agent Deleted)
+       ========================================================================= */
+    .unassigned-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      animation: planSlideIn var(--dur-panel) var(--ease-out);
+      user-select: none;
+    }
+    .unassigned-banner.visible {
+      display: flex;
+    }
+    .ub-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .ub-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-xs);
+      background: var(--surface);
+      border: 1px solid var(--amber-border);
+      color: var(--amber);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .ub-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .ub-desc {
+      font-size: 11.5px;
+      color: var(--text-2);
+    }
+    .ub-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    /* =========================================================================
+       13. Multi-Workspace Mount Popover (Primary RW + Attached RO)
+       ========================================================================= */
+    .ws-popover {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      width: 392px;
+      padding: 10px;
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      z-index: 120;
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.97) translateY(-2px);
+      transform-origin: top left;
+      transition: opacity var(--dur-hover) var(--ease-out), transform var(--dur-hover) var(--ease-out);
+      white-space: normal;
+    }
+    .ws-popover.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: scale(1) translateY(0);
+    }
+    .ws-sec-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-faint);
+      padding: 2px 4px 6px;
+    }
+    .ws-repo-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: var(--radius-xs);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      margin-bottom: 6px;
+    }
+    .ws-repo-card.primary {
+      border-color: var(--accent-border);
+      background: var(--accent-soft-2);
+    }
+    .ws-repo-meta {
+      min-width: 0;
+      flex: 1;
+    }
+    .ws-repo-name {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .ws-repo-path {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-3);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-top: 2px;
+    }
+    .ws-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .ws-tag.rw {
+      background: var(--green-soft);
+      color: var(--green);
+      border: 1px solid var(--green-border);
+    }
+    .ws-tag.ro {
+      background: var(--surface-2);
+      color: var(--text-2);
+      border: 1px solid var(--border-strong);
+    }
+    .ws-mini-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .ws-mini-btn {
+      height: 24px;
+      padding: 0 7px;
+      border-radius: 5px;
+      font-size: 11px;
+      color: var(--text-2);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      transition: background var(--dur-hover), color var(--dur-hover);
+    }
+    .ws-mini-btn:hover {
+      background: var(--surface-3);
+      color: var(--text);
+    }
+    .ws-mini-btn.danger:hover {
+      background: var(--red-soft);
+      border-color: rgba(240, 101, 104, 0.35);
+      color: var(--red);
+    }
+    .ws-syntax-hint {
+      margin-top: 8px;
+      padding: 7px 10px;
+      border-radius: var(--radius-xs);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--text-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .ws-syntax-hint code {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent);
+    }
+
+    /* =========================================================================
+       14. Shared Centered Modals (Agent Manager & Appearance/Font Settings)
+       ========================================================================= */
+    .dialog-card {
+      width: min(760px, 92vw);
+      max-height: 86vh;
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transform: translateY(10px) scale(0.985);
+      transition: transform var(--dur-panel) var(--ease-out);
+    }
+    .modal-backdrop.open .dialog-card {
+      transform: translateY(0) scale(1);
+    }
+    .dialog-card.settings-width {
+      width: min(700px, 92vw);
+    }
+    .dialog-header {
+      height: 48px;
+      min-height: 48px;
+      padding: 0 18px;
+      background: var(--bg-inset);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .dialog-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .dialog-sub {
+      font-size: 11.5px;
+      font-weight: 400;
+      color: var(--text-3);
+    }
+
+    /* Agent Manager Split Layout */
+    .agent-split {
+      flex: 1;
+      min-height: 430px;
+      display: grid;
+      grid-template-columns: 236px 1fr;
+      overflow: hidden;
+    }
+    .agent-list-pane {
+      background: var(--bg-inset);
+      border-right: 1px solid var(--border);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow-y: auto;
+    }
+    .agent-list-item {
+      width: 100%;
+      text-align: left;
+      padding: 9px 10px;
+      border-radius: var(--radius-xs);
+      border: 1px solid transparent;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: background var(--dur-hover), border-color var(--dur-hover);
+    }
+    .agent-list-item:hover {
+      background: var(--surface-2);
+    }
+    .agent-list-item.active {
+      background: var(--surface);
+      border-color: var(--accent-border);
+    }
+    .agent-swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 600;
+      color: #121316;
+      flex-shrink: 0;
+    }
+    .agent-item-info {
+      min-width: 0;
+      flex: 1;
+    }
+    .agent-item-name {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .agent-item-model {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-3);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .agent-form-pane {
+      padding: 18px 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .lock-policy-note {
+      padding: 8px 11px;
+      border-radius: var(--radius-xs);
+      background: var(--accent-soft-2);
+      border: 1px solid var(--accent-border);
+      font-size: 11.5px;
+      color: var(--text-2);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .field-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .field-input, .field-select {
+      width: 100%;
+      height: 34px;
+      padding: 0 10px;
+      border-radius: var(--radius-xs);
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color var(--dur-hover);
+    }
+    .field-select {
+      cursor: pointer;
+    }
+    .field-input:focus, .field-select:focus {
+      border-color: var(--accent);
+    }
+    .field-select option {
+      background: var(--surface);
+      color: var(--text);
+    }
+    .color-dot-picker {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .color-choice {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      border: 2px solid transparent;
+      transition: transform var(--dur-press), border-color var(--dur-hover);
+    }
+    .color-choice:hover { transform: scale(1.06); }
+    .color-choice.active {
+      border-color: var(--text);
+      box-shadow: 0 0 0 2px var(--bg);
+    }
+    .seg-control {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      gap: 4px;
+      padding: 3px;
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+    .seg-opt {
+      height: 28px;
+      border-radius: var(--radius-xs);
+      font-size: 12px;
+      color: var(--text-3);
+      font-weight: 500;
+      transition: background var(--dur-hover), color var(--dur-hover);
+    }
+    .seg-opt:hover { color: var(--text-2); }
+    .seg-opt.active {
+      background: var(--surface-3);
+      color: var(--text);
+    }
+    .dialog-footer {
+      padding: 12px 18px;
+      background: var(--bg-inset);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* Settings Modal Body */
+    .settings-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .settings-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .settings-sec-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .settings-sec-hint {
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--text-3);
+      font-family: var(--font-mono);
+    }
+
+    /* Brand 64px Dual Preview Card inside Settings */
+    .brand-showcase {
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand-dual-icons {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .brand-preview-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+    .brand-preview-tile span {
+      font-size: 10.5px;
+      color: var(--text-3);
+      font-family: var(--font-mono);
+    }
+    .brand-showcase-meta {
+      flex: 1;
+      min-width: 0;
+    }
+    .brand-showcase-meta h4 {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 3px;
+    }
+    .brand-showcase-meta p {
+      font-size: 12px;
+      color: var(--text-3);
+      line-height: 1.5;
+    }
+
+    /* Theme / Palette / Light Choice Cards */
+    .choice-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .choice-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .choice-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    .choice-card {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: background var(--dur-hover), border-color var(--dur-hover);
+    }
+    .choice-card:hover {
+      background: var(--surface-2);
+      border-color: var(--border-strong);
+    }
+    .choice-card.active {
+      background: var(--accent-soft-2);
+      border-color: var(--accent);
+    }
+    .choice-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .choice-card-sub {
+      font-size: 11px;
+      color: var(--text-3);
+    }
+    .choice-code-pill {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--surface-2);
+      color: var(--text-2);
+      border: 1px solid var(--border);
+      width: fit-content;
+    }
+    .palette-swatch-bar {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .palette-chip-sq {
+      width: 16px;
+      height: 16px;
+      border-radius: 5px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    /* Live Font Preview Strip */
+    .font-preview-box {
+      padding: 10px 12px;
+      border-radius: var(--radius-xs);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .font-preview-sans {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      color: var(--text);
+    }
+    .font-preview-mono {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--accent);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Vivid Tier Ambient Field (Pure CSS, 0 layout impact) -->
+  <div class="ambient-field" aria-hidden="true">
+    <div class="ambient-orb ambient-orb-1"></div>
+    <div class="ambient-orb ambient-orb-2"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- =====================================================================
+         TOP WINDOW CHROME (42px, single row, strict nowrap)
+         ===================================================================== -->
+    <header class="titlebar">
+      <!-- Left: Option D Final Negative-Space P Icon (24px crisp) + Sidebar Toggle + Multi-Workspace Pill -->
+      <div class="tb-left">
+        <div class="brand-mark" title="PointStudio — 负空间核心点 (方案 D 定稿)" style="background:none;border:none;box-shadow:none;width:24px;height:24px">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="tbTileGrad" x1="12" y1="1" x2="12" y2="23" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="var(--brand-bg-1)"/>
+                <stop offset="100%" stop-color="var(--brand-bg-2)"/>
+              </linearGradient>
+              <linearGradient id="tbRim" x1="12" y1="1" x2="12" y2="23" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+                <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+                <stop offset="100%" stop-color="#9E8CFC" stop-opacity="0.22"/>
+              </linearGradient>
+              <linearGradient id="tbOrb" x1="10.5" y1="7.8" x2="15.2" y2="12.5" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#DCD3FF"/>
+                <stop offset="48%" stop-color="var(--accent)"/>
+                <stop offset="100%" stop-color="#5DA9FF"/>
+              </linearGradient>
+            </defs>
+            <rect x="1" y="1" width="22" height="22" rx="5.5" fill="url(#tbTileGrad)"/>
+            <rect x="1.5" y="1.5" width="21" height="21" rx="5" stroke="url(#tbRim)" stroke-width="1"/>
+            <rect x="6.2" y="10.2" width="3.3" height="9.1" rx="1.65" fill="var(--brand-letter)" fill-opacity="0.62"/>
+            <path fill-rule="evenodd" clip-rule="evenodd"
+              d="M12.8 4.7C15.95 4.7 18.5 7.25 18.5 10.4C18.5 13.55 15.95 16.1 12.8 16.1H7.85C6.94 16.1 6.2 15.36 6.2 14.45V10.4C6.2 7.25 8.75 4.7 11.9 4.7H12.8ZM12.8 7.6C11.25 7.6 10 8.85 10 10.4C10 11.95 11.25 13.2 12.8 13.2C14.35 13.2 15.6 11.95 15.6 10.4C15.6 8.85 14.35 7.6 12.8 7.6Z"
+              fill="var(--brand-letter)"/>
+            <circle cx="12.8" cy="10.4" r="1.95" fill="url(#tbOrb)"/>
+          </svg>
+        </div>
+
+        <button class="tb-icon-btn" id="btnToggleLeft" title="折叠/展开左侧工作区栏">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        </button>
+
+        <div class="tb-divider"></div>
+
+        <div class="popover-anchor">
+          <button class="workspace-pill" id="btnWorkspace" title="点击管理多工作区挂载 (Primary 读写 + Attached 只读)">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" style="color:var(--accent)"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+            <span id="wsPrimaryLabel">PointStudio</span>
+            <span class="ws-role">(Primary)</span>
+            <span class="ro-badge" id="wsRoBadge">+2 RO</span>
+          </button>
+
+          <!-- Multi-Workspace Mount Popover -->
+          <div class="ws-popover elevated-float" id="wsPopover">
+            <div class="ws-sec-label">
+              <span>Primary 主工作区（读写）</span>
+              <span class="ws-tag rw">RW</span>
+            </div>
+            <div id="wsPrimarySlot"></div>
+
+            <div class="ws-sec-label" style="margin-top:8px">
+              <span>Attached 附挂工作区（只读）</span>
+              <button class="ws-mini-btn" id="btnMountExtraRo" title="挂载一个额外的只读参考仓库">+ 挂载只读仓</button>
+            </div>
+            <div id="wsAttachedList"></div>
+
+            <div class="ws-syntax-hint">
+              <span>跨仓文件引用语法</span>
+              <code>@RepoName:path</code>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center: Session Title + Locked Agent Badge + Status Dot -->
+      <div class="tb-center">
+        <span class="session-title">CLI 执行流展示与三栏重构</span>
+        <button class="agent-lock-pill" id="btnModelLockTop" title="模型由当前 Agent 配置锁定">
+          <svg class="icon icon-xs lock-ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span id="topAgentName">架构 Agent</span>
+          <span class="model-name" id="topAgentModel">· Claude Sonnet 4.5</span>
+          <span class="status-dot green pulse" id="topStatusDot"></span>
+        </button>
+      </div>
+
+      <!-- Right: Telemetry + Theme + Palette + Light + Right Panel -->
+      <div class="tb-right">
+        <div class="telemetry-chip" title="当前上下文窗口占用">
+          <span class="telemetry-bar"><span></span></span>
+          <span>38% · 42.6k</span>
+        </div>
+
+        <div class="tb-divider"></div>
+
+        <!-- Theme Toggle (ViewTransition Radial Reveal) -->
+        <button class="tb-icon-btn" id="btnThemeToggle" title="切换明暗主题 (ViewTransition 羽化扩散)">
+          <svg class="icon" id="iconSun" viewBox="0 0 24 24" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <svg class="icon" id="iconMoon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+
+        <!-- Palette Switcher (Iris / Cobalt / Teal) -->
+        <div class="popover-anchor">
+          <button class="tb-pill-btn" id="btnPalette" title="切换主色盘 (Iris / Cobalt / Teal)">
+            <span class="swatch-dot"></span>
+            <span id="paletteLabel">Iris</span>
+          </button>
+          <div class="popover-menu elevated-float" id="menuPalette">
+            <div class="popover-title">主色盘 · Palette</div>
+            <button class="popover-item active" data-set-palette="iris">
+              <span class="item-left">
+                <span class="swatch-dot" style="background:#9E8CFC"></span>
+                <span>Iris 靛紫</span>
+              </span>
+              <span class="item-sub">默认</span>
+            </button>
+            <button class="popover-item" data-set-palette="cobalt">
+              <span class="item-left">
+                <span class="swatch-dot" style="background:#64B5FF"></span>
+                <span>Cobalt 冰川蓝</span>
+              </span>
+              <span class="item-sub">工程</span>
+            </button>
+            <button class="popover-item" data-set-palette="teal">
+              <span class="item-left">
+                <span class="swatch-dot" style="background:#3FD9C4"></span>
+                <span>Teal 极光青</span>
+              </span>
+              <span class="item-sub">架构</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Optical Light Tier Switcher (Additive space-separated tokens) -->
+        <div class="popover-anchor">
+          <button class="tb-pill-btn" id="btnLight" title="切换光学光效档位 (off / soft / std soft / vivid std soft)">
+            <svg class="icon icon-xs" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>
+            <span id="lightLabel">Standard</span>
+          </button>
+          <div class="popover-menu elevated-float" id="menuLight">
+            <div class="popover-title">光学光效 · data-light</div>
+            <button class="popover-item" data-set-light="off">
+              <span class="item-left"><span>Off</span></span>
+              <span class="item-sub">off</span>
+            </button>
+            <button class="popover-item" data-set-light="soft">
+              <span class="item-left"><span>Soft</span></span>
+              <span class="item-sub">soft</span>
+            </button>
+            <button class="popover-item active" data-set-light="std soft">
+              <span class="item-left"><span>Standard</span></span>
+              <span class="item-sub">std soft</span>
+            </button>
+            <button class="popover-item" data-set-light="vivid std soft">
+              <span class="item-left"><span>Vivid</span></span>
+              <span class="item-sub">vivid std soft</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Panel Toggle -->
+        <button class="tb-icon-btn active" id="btnToggleRight" title="折叠/展开右侧 Points Board 面板">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- =====================================================================
+         THREE-PANE WORKSPACE
+         ===================================================================== -->
+    <div class="workspace">
+      <!-- PANE 1: LEFT SIDEBAR (256px) -->
+      <aside class="sidebar spotlight-surface" id="leftSidebar">
+        <div class="sb-nav">
+          <button class="sb-action-row primary-row" data-toast="已创建新会话草稿（保留当前工作区挂载）">
+            <span class="sb-action-left">
+              <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              <span>新建对话</span>
+            </span>
+          </button>
+          <button class="sb-action-row" id="btnOpenAgentModal">
+            <span class="sb-action-left">
+              <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg>
+              <span>Agent 管理</span>
+            </span>
+          </button>
+          <button class="sb-action-row" data-toast="全局搜索 (⌘K)：跨工作区会话、文件与 Points 节点">
+            <span class="sb-action-left">
+              <svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <span>搜索</span>
+            </span>
+            <span class="kbd-hint">⌘K</span>
+          </button>
+        </div>
+
+        <div class="sb-tree">
+          <!-- Workspace Group 1 -->
+          <div>
+            <div class="ws-group-header">
+              <span class="ws-group-left">
+                <svg class="icon icon-xs" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                <span>PointStudio</span>
+              </span>
+              <span class="ws-group-count">4</span>
+            </div>
+            <div class="session-list">
+              <button class="session-row active" data-session="CLI 执行流展示与三栏重构">
+                <span class="session-row-title">CLI 执行流展示与三栏重构</span>
+                <span class="mini-pill running" id="sbActivePill"><span class="status-dot green pulse"></span>运行中</span>
+              </button>
+              <button class="session-row" data-session="IPC 权限门禁与审批卡交互">
+                <span class="session-row-title">IPC 权限门禁与审批卡交互</span>
+                <span class="mini-pill approval">待审批</span>
+              </button>
+              <button class="session-row" data-session="多工作区只读挂载策略">
+                <span class="session-row-title">多工作区只读挂载策略</span>
+                <span class="mini-pill confirm">待确认</span>
+              </button>
+              <button class="session-row" data-session="Points Board 节点回流主线">
+                <span class="session-row-title">Points Board 节点回流主线</span>
+                <span class="mini-time">2m</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Workspace Group 2 -->
+          <div>
+            <div class="ws-group-header">
+              <span class="ws-group-left">
+                <svg class="icon icon-xs" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                <span>cli-runtime</span>
+              </span>
+              <span class="ws-group-count">2</span>
+            </div>
+            <div class="session-list">
+              <button class="session-row" data-session="Vitest 并发流式输出捕获">
+                <span class="session-row-title">Vitest 并发流式输出捕获</span>
+                <span class="mini-time">18m</span>
+              </button>
+              <button class="session-row" data-session="Electron 预加载桥接重构">
+                <span class="session-row-title">Electron 预加载桥接重构</span>
+                <span class="mini-time">1h</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <footer class="sb-footer">
+          <button class="sb-footer-btn" id="btnOpenSettingsModal">
+            <svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+            <span>设置</span>
+          </button>
+          <span class="runtime-status">
+            <span class="status-dot green"></span>
+            <span>CLI Runtime 已连接</span>
+          </span>
+        </footer>
+      </aside>
+
+      <!-- PANE 2: CENTER CLI EXECUTION & CHAT STAGE -->
+      <main class="center-stage">
+        <div class="stream-scroll">
+          <div class="stream-column">
+            <!-- Unassigned Session Banner (Shown when bound Agent is deleted) -->
+            <div class="unassigned-banner elevated-card" id="unassignedBanner">
+              <div class="ub-left">
+                <span class="ub-icon">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                </span>
+                <div>
+                  <div class="ub-title">未归属会话 · 当前绑定 Agent 已删除（assistantId 已解绑）</div>
+                  <div class="ub-desc">PointStudio 不设内置「通用助手」，请为本会话改派已有 Agent 或新建一个 Agent 后继续执行。</div>
+                </div>
+              </div>
+              <div class="ub-actions">
+                <button class="plan-btn secondary" id="btnQuickReassign">改派 Agent</button>
+                <button class="plan-btn primary" id="btnBannerNewAgent">新建 Agent</button>
+              </div>
+            </div>
+
+            <!-- User Message (Right-aligned, NO avatar, soft accent tint) -->
+            <div class="msg-user-wrap">
+              <div class="msg-user">
+                请检查 CLI runner 的流式输出捕获逻辑，把 <code>vitest</code> 跑通，并参照
+                <button class="inline-img-chip" data-open-lightbox>
+                  <svg class="icon icon-xs" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                  <span>图片 #1</span>
+                </button>
+                的三栏布局重构执行流与右侧 Points Board 联动。
+              </div>
+            </div>
+
+            <!-- Assistant Message (Frameless flat Markdown directly on --bg) -->
+            <article class="msg-assistant">
+              <div class="assistant-meta">
+                <span class="agent-avatar" id="streamAgentAvatar">架</span>
+                <span class="assistant-name" id="streamAgentName">架构 Agent</span>
+                <span class="meta-model-badge">
+                  <svg class="icon icon-xs" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  <span id="streamAgentModel">Claude Sonnet 4.5</span>
+                </span>
+                <span class="meta-dot">·</span>
+                <span>刚刚</span>
+              </div>
+
+              <!-- Borderless collapsible thinking row -->
+              <div class="thinking-wrap" id="thinkingWrap">
+                <button class="thinking-toggle" id="btnThinking">
+                  <svg class="icon icon-xs chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+                  <span>已思考 4.2s · 定位 PTY chunk 断行截断与 IPC 批推节流</span>
+                </button>
+                <div class="thinking-body">
+                  1. 检查 <code>src/main/cli/runner.ts</code> 中 <code>stdout.on('data')</code>：未保留跨 chunk 的未闭合行尾，导致多字节 UTF-8 与 ANSI 控制序列被拆断。<br/>
+                  2. 补齐 <code>LineBuffer</code> 增量拼装并在 16ms 帧窗口内批量 flush 至渲染层，避免高频重排。<br/>
+                  3. 同步更新右侧 Points Board 节点状态：将「流式输出缓冲与断行处理」标记为已结晶，并运行 <code>pnpm test:cli</code> 验证。
+                </div>
+              </div>
+
+              <!-- Flat Markdown prose -->
+              <div class="prose">
+                <p>已定位根因：<code>CliRunner.attachStream()</code> 直接按原始 chunk 透传给渲染层，高并发输出下会拆断末尾行与 ANSI 转义序列。我已补上增量行缓冲并重构执行流事件分发，正在运行回归测试验证：</p>
+              </div>
+
+              <!-- CLI Card 1: Read Tool Card -->
+              <section class="cli-card elevated-card" data-collapsible>
+                <button class="cli-card-header" data-collapse-trigger>
+                  <span class="cli-h-left">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24" style="color:var(--text-3)"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    <span class="cli-tag">Read</span>
+                    <span class="cli-path">src/main/cli/runner.ts:18-46</span>
+                  </span>
+                  <span class="cli-h-right">
+                    <span>29 行</span>
+                    <svg class="icon icon-sm cli-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                  </span>
+                </button>
+                <div class="cli-card-body">
+                  <table class="code-table">
+                    <tr><td class="code-ln">18</td><td class="code-src"><span class="kw">export class</span> <span class="typ">CliRunner</span> {</td></tr>
+                    <tr><td class="code-ln">19</td><td class="code-src">  <span class="kw">private readonly</span> decoder = <span class="kw">new</span> <span class="typ">TextDecoder</span>(<span class="str">'utf-8'</span>);</td></tr>
+                    <tr class="code-hl-row"><td class="code-ln">20</td><td class="code-src">  <span class="kw">private</span> carry = <span class="str">''</span>; <span class="com">// 保留跨 chunk 未闭合行尾，避免截断</span></td></tr>
+                    <tr><td class="code-ln">21</td><td class="code-src"></td></tr>
+                    <tr><td class="code-ln">22</td><td class="code-src">  <span class="fn">consumeChunk</span>(chunk: <span class="typ">Buffer</span>, emit: (<span class="typ">line</span>: <span class="typ">string</span>) =&gt; <span class="typ">void</span>) {</td></tr>
+                    <tr class="code-hl-row"><td class="code-ln">23</td><td class="code-src">    <span class="kw">const</span> text = <span class="kw">this</span>.carry + <span class="kw">this</span>.decoder.<span class="fn">decode</span>(chunk, { stream: <span class="num">true</span> });</td></tr>
+                    <tr><td class="code-ln">24</td><td class="code-src">    <span class="kw">const</span> lines = text.<span class="fn">split</span>(<span class="str">/\r?\n/</span>);</td></tr>
+                    <tr><td class="code-ln">25</td><td class="code-src">    <span class="kw">this</span>.carry = lines.<span class="fn">pop</span>() ?? <span class="str">''</span>;</td></tr>
+                    <tr><td class="code-ln">26</td><td class="code-src">    <span class="kw">for</span> (<span class="kw">const</span> line <span class="kw">of</span> lines) <span class="fn">emit</span>(line);</td></tr>
+                    <tr><td class="code-ln">27</td><td class="code-src">  }</td></tr>
+                    <tr><td class="code-ln">28</td><td class="code-src">}</td></tr>
+                  </table>
+                </div>
+              </section>
+
+              <!-- CLI Card 2: Bash Command Execution Card -->
+              <section class="cli-card elevated-card" data-collapsible>
+                <button class="cli-card-header" data-collapse-trigger>
+                  <span class="cli-h-left">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24" style="color:var(--blue)"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+                    <span class="cli-tag bash">Bash</span>
+                    <span class="cli-path">$ pnpm test:cli</span>
+                    <span class="cli-cwd">~/PointStudio</span>
+                  </span>
+                  <span class="cli-h-right">
+                    <span class="mini-pill running" id="bashStatusPill"><span class="status-dot green pulse"></span>运行中</span>
+                    <svg class="icon icon-sm cli-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                  </span>
+                </button>
+                <div class="cli-card-body">
+                  <div class="term-body">
+                    <div class="term-line"><span class="term-dim">RUN  v3.1.2  d:/Project/PointStudio</span></div>
+                    <div class="term-line"><span class="term-ok">✓</span><span class="term-bold">tests/cli/line-buffer.test.ts</span><span class="term-dim">(6 tests) 14ms</span></div>
+                    <div class="term-line"><span class="term-ok">✓</span><span class="term-bold">tests/cli/runner-stream.test.ts</span><span class="term-dim">(9 tests) 38ms</span></div>
+                    <div class="term-line"><span class="term-run">◌</span><span>tests/renderer/cli-stream-view.test.tsx</span><span class="term-dim">running...</span></div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- CLI Card 3: File Edit / Diff Summary Card -->
+              <section class="cli-card elevated-card" data-collapsible>
+                <button class="cli-card-header" data-collapse-trigger>
+                  <span class="cli-h-left">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24" style="color:var(--accent)"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                    <span class="cli-tag diff">Diff</span>
+                    <span class="cli-path">3 个文件已更改</span>
+                  </span>
+                  <span class="cli-h-right">
+                    <span class="diff-stats"><span class="stat-add">+124</span><span class="stat-del">-18</span></span>
+                    <svg class="icon icon-sm cli-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                  </span>
+                </button>
+                <div class="cli-card-body">
+                  <div class="diff-file-list">
+                    <div class="diff-file-row" data-diff-toggle="diff-1">
+                      <span class="diff-file-left">
+                        <span class="git-badge mod">M</span>
+                        <span>src/main/cli/runner.ts</span>
+                      </span>
+                      <span class="diff-stats"><span class="stat-add">+68</span><span class="stat-del">-10</span></span>
+                    </div>
+                    <div class="diff-snippet open" id="diff-1">
+                      <div class="diff-line ctx">@@ -19,5 +19,9 @@ export class CliRunner {</div>
+                      <div class="diff-line del">-    emit(chunk.toString('utf8'));</div>
+                      <div class="diff-line add">+    const text = this.carry + this.decoder.decode(chunk, { stream: true });</div>
+                      <div class="diff-line add">+    const lines = text.split(/\r?\n/);</div>
+                      <div class="diff-line add">+    this.carry = lines.pop() ?? '';</div>
+                    </div>
+                    <div class="diff-file-row" data-diff-toggle="diff-2">
+                      <span class="diff-file-left">
+                        <span class="git-badge mod">M</span>
+                        <span>src/renderer/components/CliStream.tsx</span>
+                      </span>
+                      <span class="diff-stats"><span class="stat-add">+44</span><span class="stat-del">-6</span></span>
+                    </div>
+                    <div class="diff-snippet" id="diff-2">
+                      <div class="diff-line ctx">@@ -42,4 +42,7 @@ export function CliStream({ events }) {</div>
+                      <div class="diff-line del">-  return &lt;div className="bubble"&gt;{events.map(render)}&lt;/div&gt;;</div>
+                      <div class="diff-line add">+  return &lt;article className="flat-stream"&gt;{events.map(renderCard)}&lt;/article&gt;;</div>
+                    </div>
+                    <div class="diff-file-row" data-diff-toggle="diff-3">
+                      <span class="diff-file-left">
+                        <span class="git-badge add">A</span>
+                        <span>tests/cli/line-buffer.test.ts</span>
+                      </span>
+                      <span class="diff-stats"><span class="stat-add">+12</span><span class="stat-del">-2</span></span>
+                    </div>
+                    <div class="diff-snippet" id="diff-3">
+                      <div class="diff-line add">+  it('preserves multibyte UTF-8 split across chunks', () =&gt; {</div>
+                      <div class="diff-line add">+    expect(flush(['你好', '世界\n'])).toEqual(['你好世界']);</div>
+                      <div class="diff-line add">+  });</div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Inline Plan Review / Approval Card (Shown in Approval State) -->
+              <section class="plan-review-card elevated-card" id="planReviewCard">
+                <div class="plan-header">
+                  <span class="plan-h-left">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                    <span>Plan Review · 执行前确认</span>
+                  </span>
+                  <span class="plan-h-meta">3 项变更步骤 · 仅影响 PointStudio</span>
+                </div>
+                <div class="plan-body">
+                  <div class="plan-lead">以下变更涉及跨进程 IPC 契约与 Points Board 持久化写入，请审阅实施步骤后决定是否继续执行：</div>
+                  <ol class="plan-steps">
+                    <li class="plan-step-item">
+                      <span class="plan-step-num">1</span>
+                      <span class="plan-step-text">锁定 <code>CliRunner</code> 增量行缓冲契约，补齐 UTF-8 多字节截断与 ANSI 控制序列边界单测。</span>
+                    </li>
+                    <li class="plan-step-item">
+                      <span class="plan-step-num">2</span>
+                      <span class="plan-step-text">在 <code>src/main/ipc/points-board.ts</code> 新增双向节点同步通道，使全屏架构树拍板结论自动回流主线。</span>
+                    </li>
+                    <li class="plan-step-item">
+                      <span class="plan-step-num">3</span>
+                      <span class="plan-step-text">执行 <code>pnpm test:cli</code> 与 <code>tsc --noEmit</code> 全量回归验证，确认 0 警告后输出 Diff 汇总。</span>
+                    </li>
+                  </ol>
+                </div>
+                <div class="plan-footer">
+                  <span class="plan-footer-hint">
+                    <span class="status-dot amber pulse"></span>
+                    <span>等待您批准后继续运行第 5–7 步</span>
+                  </span>
+                  <div class="plan-actions">
+                    <button class="plan-btn ghost-danger" id="btnPlanReject">拒绝</button>
+                    <button class="plan-btn secondary" id="btnPlanRevise">请求修改</button>
+                    <button class="plan-btn primary" id="btnPlanApprove">
+                      <svg class="icon icon-xs" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                      <span>批准并执行</span>
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </article>
+          </div>
+        </div>
+
+        <!-- BOTTOM FLOATING STEP RAIL + COMPOSER DOCK -->
+        <div class="dock-region">
+          <div class="dock-inner">
+            <!-- Sharp Step Rail Pill -->
+            <div class="step-rail elevated-card" id="stepRail">
+              <span class="status-dot green pulse" id="railDot"></span>
+              <span class="step-idx" id="railStep">第 4/7 步</span>
+              <span class="step-sep">·</span>
+              <span id="railText">正在运行 vitest</span>
+              <span class="step-sep">·</span>
+              <span class="step-diff">
+                <span>3 个文件已更改</span>
+                <span class="stat-add">+124</span>
+                <span class="stat-del">-18</span>
+              </span>
+            </div>
+
+            <!-- Composer Shell with .lux-orbit & Approval Halo -->
+            <div class="composer-shell" id="composerShell" data-state="running">
+              <div class="lux-orbit-ring" aria-hidden="true"></div>
+              <div class="composer">
+                <!-- Top Attachment Tray (#1 square thumbnail with corner-crossing × SVG) -->
+                <div class="attach-tray" id="attachTray">
+                  <div class="thumb-card" id="thumbCard1" data-open-lightbox title="点击放大预览图片 #1">
+                    <svg width="38" height="30" viewBox="0 0 38 30" fill="none">
+                      <rect x="0.5" y="0.5" width="37" height="29" rx="3.5" fill="#121519" stroke="rgba(255,255,255,0.14)"/>
+                      <rect x="1" y="1" width="36" height="5" rx="2" fill="#1A1B1F"/>
+                      <rect x="2" y="8" width="7" height="19" rx="1.5" fill="#1A1B1F"/>
+                      <rect x="11" y="8" width="16" height="8" rx="1.5" fill="#222329"/>
+                      <rect x="11" y="18" width="16" height="9" rx="2" fill="#1A1B1F" stroke="#9E8CFC" stroke-opacity="0.7"/>
+                      <rect x="29" y="8" width="7" height="19" rx="1.5" fill="#1A1B1F"/>
+                    </svg>
+                    <span class="thumb-badge">#1</span>
+                    <button class="thumb-close" id="btnRemoveThumb" title="移除附件 #1">
+                      <svg class="icon icon-xs" viewBox="0 0 24 24" style="width:10px;height:10px;stroke-width:2.2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Input Area -->
+                <div class="composer-input-wrap">
+                  <textarea class="composer-textarea" id="composerInput" rows="1" placeholder="输入后续追问加入队列，或键入 / 调用 CLI 命令..."></textarea>
+                </div>
+
+                <!-- Bottom Toolbar -->
+                <div class="composer-toolbar">
+                  <div class="ct-left">
+                    <button class="ct-btn ct-icon-only" id="btnAttach" title="附加图片或文件（点击可恢复 #1 缩略图）">
+                      <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                    </button>
+                    <button class="ct-btn" data-toast="@ 多工作区引用：支持 Primary 与 +2 RO 只读仓文件">
+                      <svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>
+                      <span>引用</span>
+                    </button>
+                    <button class="ct-btn" data-toast="/ CLI 快捷命令：/plan · /test · /diff · /compact">
+                      <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M17 3 7 21"/></svg>
+                      <span>命令</span>
+                    </button>
+                  </div>
+
+                  <div class="ct-right">
+                    <button class="model-lock-readonly" id="btnModelLockBottom" title="只读模型锁：前往 Agent 管理修改">
+                      <svg class="icon icon-xs" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                      <span id="bottomAgentModel">Claude Sonnet 4.5</span>
+                    </button>
+
+                    <!-- Interactive State Switcher: Running Orbit -> Approval Amber Breath -> Running -->
+                    <button class="state-toggle-btn stop-mode" id="btnStateCycle" title="点击切换：运行中 (.lux-orbit) ↔ 等待审批 (琥珀呼吸光晕)">
+                      <svg class="icon icon-xs" id="stateIcon" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>
+                      <span id="stateLabel">停止 / 切审批</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- PANE 3: RIGHT CONTEXT PANEL (320px Points Board) -->
+      <aside class="right-panel spotlight-surface" id="rightPanel">
+        <!-- Single-row compact Segmented Tab Header + Single Expand Icon -->
+        <div class="rp-header">
+          <div class="segmented-tabs" role="tablist">
+            <button class="seg-tab active" data-rp-tab="points">Points Board</button>
+            <button class="seg-tab" data-rp-tab="files">文件</button>
+          </div>
+          <button class="tb-icon-btn" id="btnFullscreenBoard" title="展开全屏 Points Board 架构树">
+            <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          </button>
+        </div>
+
+        <div class="rp-body">
+          <!-- Tab 1: Points Board Outline Tree -->
+          <div class="rp-pane active" id="pane-points">
+            <div class="pb-summary-bar">
+              <span>当前架构树大纲</span>
+              <span class="pb-counters">
+                <span style="color:var(--green)">1 结晶</span>
+                <span style="color:var(--accent)">1 推演</span>
+                <span style="color:var(--amber)">1 待拍</span>
+              </span>
+            </div>
+
+            <!-- Main Trunk Node -->
+            <div class="pb-root elevated-card" data-toast="已定位至主线任务：CLI 执行流展示与三栏重构">
+              <div class="pb-node-top">
+                <span class="pb-node-kind">
+                  <svg class="icon icon-xs" viewBox="0 0 24 24"><circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9"/><path d="M12 12v3"/></svg>
+                  主线任务
+                </span>
+                <span class="pb-badge exploring">主干</span>
+              </div>
+              <div class="pb-node-title">CLI 执行流展示与三栏重构</div>
+              <div class="pb-node-desc">主仓 PointStudio · 已派生 3 个架构决策细节点</div>
+            </div>
+
+            <!-- Forked Detail Sub-Nodes with Explicit Trunk Spine & Rounded L-Branches -->
+            <div class="pb-branches" id="pbBranches">
+              <div class="pb-branch-item state-done">
+                <button class="pb-node-card elevated-card">
+                  <div class="pb-node-top">
+                    <span class="pb-node-title">流式输出缓冲与断行处理</span>
+                    <span class="pb-badge done">
+                      <svg class="icon icon-xs" viewBox="0 0 24 24" style="width:11px;height:11px"><polyline points="20 6 9 17 4 12"/></svg>
+                      已结晶
+                    </span>
+                  </div>
+                  <div class="pb-node-desc">采用 TextDecoder 流式增量缓冲 + 16ms 帧合并，已回流主线</div>
+                </button>
+              </div>
+
+              <div class="pb-branch-item state-active active-branch selected">
+                <button class="pb-node-card elevated-card">
+                  <div class="pb-node-top">
+                    <span class="pb-node-title">CLI 工具卡折叠态与 Diff 预览</span>
+                    <span class="pb-badge exploring">推演中</span>
+                  </div>
+                  <div class="pb-node-desc">36px 统一顶栏 + 可展开 unified diff，正跑 Vitest 校验</div>
+                </button>
+              </div>
+
+              <div class="pb-branch-item state-pending">
+                <button class="pb-node-card elevated-card">
+                  <div class="pb-node-top">
+                    <span class="pb-node-title">全屏架构树与大纲双向同步</span>
+                    <span class="pb-badge pending">待拍板</span>
+                  </div>
+                  <div class="pb-node-desc">待确认全屏模式下节点拖拽是否写回本地 JSON 元数据</div>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: Files & Changes -->
+          <div class="rp-pane" id="pane-files">
+            <div class="pb-summary-bar">
+              <span>本次会话文件变更</span>
+              <span class="diff-stats"><span class="stat-add">+124</span><span class="stat-del">-18</span></span>
+            </div>
+            <div class="rp-files-list">
+              <div class="rp-file-card elevated-card" data-toast="定位至 Diff：src/main/cli/runner.ts">
+                <div class="rp-file-top">
+                  <span style="display:flex;align-items:center;gap:6px"><span class="git-badge mod">M</span><span>runner.ts</span></span>
+                  <span class="diff-stats"><span class="stat-add">+68</span><span class="stat-del">-10</span></span>
+                </div>
+                <span class="rp-file-dir">src/main/cli/</span>
+              </div>
+              <div class="rp-file-card elevated-card" data-toast="定位至 Diff：src/renderer/components/CliStream.tsx">
+                <div class="rp-file-top">
+                  <span style="display:flex;align-items:center;gap:6px"><span class="git-badge mod">M</span><span>CliStream.tsx</span></span>
+                  <span class="diff-stats"><span class="stat-add">+44</span><span class="stat-del">-6</span></span>
+                </div>
+                <span class="rp-file-dir">src/renderer/components/</span>
+              </div>
+              <div class="rp-file-card elevated-card" data-toast="定位至 Diff：tests/cli/line-buffer.test.ts">
+                <div class="rp-file-top">
+                  <span style="display:flex;align-items:center;gap:6px"><span class="git-badge add">A</span><span>line-buffer.test.ts</span></span>
+                  <span class="diff-stats"><span class="stat-add">+12</span><span class="stat-del">-2</span></span>
+                </div>
+                <span class="rp-file-dir">tests/cli/</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="rp-footer">
+          <button class="rp-btn accent-outline" id="btnForkNode">
+            <svg class="icon icon-xs" viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+            <span>派生细节点</span>
+          </button>
+          <button class="rp-btn" data-toast="已将选中细节点拍板结论回流至主线任务">
+            <svg class="icon icon-xs" viewBox="0 0 24 24"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+            <span>回流主线</span>
+          </button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       FULLSCREEN POINTS BOARD ARCHITECTURE TREE OVERLAY
+       ======================================================================= -->
+  <div class="fs-board" id="fsBoard">
+    <div class="fs-board-bar">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="pb-node-kind" style="font-size:12px">Points Board · 全屏横向架构树</span>
+        <span class="ro-badge">PointStudio</span>
+      </div>
+      <button class="tb-pill-btn" id="btnCloseFsBoard">
+        <svg class="icon icon-xs" viewBox="0 0 24 24"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        <span>返回三栏工作台</span>
+      </button>
+    </div>
+    <div class="fs-canvas">
+      <div class="fs-viewport" id="fsViewport">
+        <div class="fs-tree-grid">
+          <div class="fs-node root elevated-card">
+            <div class="pb-node-top">
+              <span class="pb-node-kind">主线任务</span>
+              <span class="pb-badge exploring">活跃主干</span>
+            </div>
+            <div class="pb-node-title" style="font-size:14px">CLI 执行流展示与三栏重构</div>
+            <div class="pb-node-desc">统一多工作区 CLI Agent 输出渲染与结构化决策映射</div>
+          </div>
+
+          <!-- Dynamic Curved SVG Bezier Connectors -->
+          <svg id="fsConnectorSvg" width="88" height="280" viewBox="0 0 88 280" fill="none" style="flex-shrink:0">
+            <path d="M0 140 C44 140, 44 42, 88 42" stroke="var(--green)" stroke-width="1.6" stroke-opacity="0.75"/>
+            <path d="M0 140 C44 140, 44 140, 88 140" stroke="var(--accent)" stroke-width="2"/>
+            <path d="M0 140 C44 140, 44 238, 88 238" stroke="var(--amber)" stroke-width="1.6" stroke-opacity="0.75"/>
+            <circle cx="0" cy="140" r="3.5" fill="var(--accent)"/>
+            <circle cx="88" cy="42" r="3" fill="var(--green)"/>
+            <circle cx="88" cy="140" r="3.5" fill="var(--accent)"/>
+            <circle cx="88" cy="238" r="3" fill="var(--amber)"/>
+          </svg>
+
+          <div class="fs-col-children" id="fsChildrenCol">
+            <div class="fs-branch-row">
+              <div class="fs-node elevated-card">
+                <div class="pb-node-top">
+                  <span class="pb-node-title">流式输出缓冲与断行处理</span>
+                  <span class="pb-badge done">已结晶</span>
+                </div>
+                <div class="pb-node-desc">TextDecoder stream 缓冲 + 16ms 批量合并</div>
+              </div>
+              <svg width="52" height="40" viewBox="0 0 52 40" fill="none" style="flex-shrink:0">
+                <path d="M0 20 C24 20, 28 20, 52 20" stroke="var(--green)" stroke-width="1.5" stroke-opacity="0.65" stroke-dasharray="3 3"/>
+                <circle cx="52" cy="20" r="2.8" fill="var(--green)"/>
+              </svg>
+              <div class="fs-node sub elevated-card">
+                <div class="pb-node-top">
+                  <span class="pb-node-title" style="font-size:12px">UTF-8 多字节单测</span>
+                  <span class="pb-badge done">已回流</span>
+                </div>
+                <div class="pb-node-desc">6/6 tests passed (14ms)</div>
+              </div>
+            </div>
+
+            <div class="fs-branch-row">
+              <div class="fs-node elevated-card" style="border-color:var(--accent-border)">
+                <div class="pb-node-top">
+                  <span class="pb-node-title">CLI 工具卡折叠态与 Diff 预览</span>
+                  <span class="pb-badge exploring">推演中</span>
+                </div>
+                <div class="pb-node-desc">Read / Bash / Diff 统一 36px 顶栏与内联展开</div>
+              </div>
+            </div>
+
+            <div class="fs-branch-row">
+              <div class="fs-node elevated-card" style="border-color:var(--amber-border)">
+                <div class="pb-node-top">
+                  <span class="pb-node-title">全屏架构树与大纲双向同步</span>
+                  <span class="pb-badge pending">待拍板</span>
+                </div>
+                <div class="pb-node-desc">节点拍板结论自动回流主线对话上下文</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Floating Bottom Canvas Control Bar -->
+      <div class="fs-controls elevated-float">
+        <div class="fs-zoom-group">
+          <button class="fs-ctrl-btn icon-only" id="btnFsZoomOut" title="缩小画布 (-10%)">
+            <svg class="icon icon-xs" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <span class="fs-zoom-val" id="fsZoomVal">100%</span>
+          <button class="fs-ctrl-btn icon-only" id="btnFsZoomIn" title="放大画布 (+10%)">
+            <svg class="icon icon-xs" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+        </div>
+
+        <div class="tb-divider"></div>
+
+        <button class="fs-ctrl-btn" id="btnFsFit" title="重置缩放并适应画布">
+          <svg class="icon icon-xs" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+          <span>适应画布</span>
+        </button>
+
+        <button class="fs-ctrl-btn accent-btn" id="btnFsAddNode" title="从主线派生一个新架构细节点">
+          <svg class="icon icon-xs" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>派生节点</span>
+        </button>
+
+        <div class="tb-divider"></div>
+
+        <div class="fs-legend" aria-label="节点状态图例">
+          <span class="fs-legend-item"><span class="status-dot green"></span>已结晶</span>
+          <span class="fs-legend-item"><span class="status-dot accent"></span>推演中</span>
+          <span class="fs-legend-item"><span class="status-dot amber"></span>待拍板</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       IMAGE #1 FULLSCREEN DARK LIGHTBOX
+       ======================================================================= -->
+  <div class="modal-backdrop" id="lightboxModal">
+    <div class="lightbox-card elevated-float">
+      <div class="lightbox-header">
+        <span style="display:flex;align-items:center;gap:8px">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" style="color:var(--accent)"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+          <span>图片 #1 — three-pane-workbench-spec.png</span>
+          <span class="ro-badge">1440 × 900</span>
+        </span>
+        <button class="tb-icon-btn" id="btnCloseLightbox" title="关闭灯箱 (Esc)">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="lightbox-stage">
+        <svg width="680" height="400" viewBox="0 0 680 400" fill="none" style="max-width:100%;height:auto;border-radius:10px;border:1px solid var(--border-strong)">
+          <rect width="680" height="400" fill="#121519"/>
+          <rect width="680" height="32" fill="#0E1013"/>
+          <line x1="0" y1="32" x2="680" y2="32" stroke="rgba(255,255,255,0.09)"/>
+          <circle cx="18" cy="16" r="5" fill="#9E8CFC"/>
+          <rect x="34" y="10" width="108" height="12" rx="4" fill="#1A1B1F"/>
+          <rect x="240" y="10" width="200" height="12" rx="4" fill="#222329"/>
+          <!-- Left pane -->
+          <rect x="0" y="32" width="144" height="368" fill="#0E1013"/>
+          <line x1="144" y1="32" x2="144" y2="400" stroke="rgba(255,255,255,0.08)"/>
+          <rect x="12" y="48" width="120" height="22" rx="5" fill="rgba(158,140,252,0.14)"/>
+          <rect x="12" y="84" width="120" height="20" rx="5" fill="#222329"/>
+          <rect x="12" y="88" width="2" height="12" rx="1" fill="#9E8CFC"/>
+          <rect x="12" y="112" width="104" height="16" rx="4" fill="#1A1B1F"/>
+          <rect x="12" y="136" width="112" height="16" rx="4" fill="#1A1B1F"/>
+          <!-- Center pane -->
+          <rect x="276" y="54" width="212" height="34" rx="9" fill="rgba(158,140,252,0.15)" stroke="rgba(158,140,252,0.3)"/>
+          <rect x="180" y="108" width="308" height="12" rx="3" fill="#2B2C33"/>
+          <rect x="180" y="128" width="260" height="10" rx="3" fill="#222329"/>
+          <rect x="180" y="152" width="308" height="62" rx="8" fill="#1A1B1F" stroke="rgba(255,255,255,0.09)"/>
+          <rect x="180" y="152" width="308" height="22" rx="8" fill="#222329"/>
+          <rect x="180" y="226" width="308" height="52" rx="8" fill="#1A1B1F" stroke="rgba(255,255,255,0.09)"/>
+          <rect x="234" y="294" width="200" height="20" rx="10" fill="#1A1B1F" stroke="rgba(255,255,255,0.13)"/>
+          <rect x="180" y="324" width="308" height="58" rx="12" fill="#1A1B1F" stroke="#9E8CFC" stroke-width="1.4"/>
+          <!-- Right pane -->
+          <rect x="524" y="32" width="156" height="368" fill="#0E1013"/>
+          <line x1="524" y1="32" x2="524" y2="400" stroke="rgba(255,255,255,0.08)"/>
+          <rect x="536" y="48" width="132" height="44" rx="7" fill="#1A1B1F" stroke="rgba(158,140,252,0.35)"/>
+          <path d="M548 92 V226" stroke="rgba(255,255,255,0.18)" stroke-width="1.5"/>
+          <path d="M548 122 Q548 132 558 132 H564" stroke="#46B983" stroke-width="1.5"/>
+          <path d="M548 174 Q548 184 558 184 H564" stroke="#9E8CFC" stroke-width="1.5"/>
+          <path d="M548 226 Q548 236 558 236 H564" stroke="#E0A23C" stroke-width="1.5"/>
+          <rect x="564" y="110" width="104" height="40" rx="6" fill="#1A1B1F" stroke="rgba(255,255,255,0.08)"/>
+          <rect x="564" y="162" width="104" height="40" rx="6" fill="#222329" stroke="rgba(158,140,252,0.35)"/>
+          <rect x="564" y="214" width="104" height="40" rx="6" fill="#1A1B1F" stroke="rgba(224,162,60,0.35)"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       AGENT MANAGER MODAL (User-created Agents only; NO built-in Generic Bot)
+       ======================================================================= -->
+  <div class="modal-backdrop" id="agentModal">
+    <div class="dialog-card elevated-float">
+      <div class="dialog-header">
+        <div class="dialog-title-wrap">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" style="color:var(--accent)"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg>
+          <span>Agent 管理</span>
+          <span class="dialog-sub">· 全部由用户自建（无内置通用助手）</span>
+        </div>
+        <button class="tb-icon-btn" id="btnCloseAgentModal" title="关闭 (Esc)">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="agent-split">
+        <!-- Left Agent List -->
+        <div class="agent-list-pane">
+          <button class="sb-action-row primary-row" id="btnCreateAgent" style="width:100%;justify-content:center">
+            <span class="sb-action-left">
+              <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              <span>新建 Agent</span>
+            </span>
+          </button>
+          <div id="agentListContainer" style="display:flex;flex-direction:column;gap:4px"></div>
+        </div>
+
+        <!-- Right Agent Config Form -->
+        <div class="agent-form-pane">
+          <div class="lock-policy-note">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" style="color:var(--accent)"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span><strong>模型锁定策略</strong>：仅可在此处配置与修改 Agent 绑定模型，聊天栏与标题栏始终保持只读锁定状态。</span>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="inputAgentName">
+              <span>Agent 名称</span>
+              <span class="settings-sec-hint" id="agentBoundHint">当前会话已绑定</span>
+            </label>
+            <input class="field-input" id="inputAgentName" type="text" placeholder="例如：架构 Agent" />
+          </div>
+
+          <div class="field-group">
+            <span class="field-label">头像主色</span>
+            <div class="color-dot-picker" id="agentColorPicker">
+              <button class="color-choice active" data-color="#9E8CFC" style="background:#9E8CFC" title="Iris 靛紫"></button>
+              <button class="color-choice" data-color="#64B5FF" style="background:#64B5FF" title="Cobalt 冰川蓝"></button>
+              <button class="color-choice" data-color="#3FD9C4" style="background:#3FD9C4" title="Teal 极光青"></button>
+              <button class="color-choice" data-color="#E0A23C" style="background:#E0A23C" title="Amber 琥珀金"></button>
+              <button class="color-choice" data-color="#F06568" style="background:#F06568" title="Coral 珊瑚红"></button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="selectAgentModel">
+              <span>锁定模型（聊天栏不可临时切换）</span>
+              <span class="settings-sec-hint">Locked</span>
+            </label>
+            <select class="field-select" id="selectAgentModel">
+              <option value="Claude Sonnet 4.5">Claude Sonnet 4.5 · 高精编码与架构</option>
+              <option value="Claude Opus 4.1">Claude Opus 4.1 · 深度系统推演</option>
+              <option value="GPT-5.2 Codex">GPT-5.2 Codex · CLI 工程自动化</option>
+              <option value="Gemini 2.5 Pro">Gemini 2.5 Pro · 超长上下文代码库</option>
+            </select>
+          </div>
+
+          <div class="field-group">
+            <span class="field-label">
+              <span>默认思考强度</span>
+              <span class="settings-sec-hint">Reasoning Effort</span>
+            </span>
+            <div class="seg-control" id="agentEffortGroup">
+              <button class="seg-opt" data-effort="standard">标准</button>
+              <button class="seg-opt active" data-effort="deep">深度</button>
+              <button class="seg-opt" data-effort="max">极深</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dialog-footer">
+        <button class="plan-btn ghost-danger" id="btnSimulateDeleteAgent" style="border:1px solid rgba(240,101,104,0.28)">
+          <svg class="icon icon-xs" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          <span>模拟删除当前 Agent</span>
+        </button>
+        <div style="display:flex;align-items:center;gap:8px">
+          <button class="plan-btn secondary" id="btnAssignAgent">设为当前会话 Agent</button>
+          <button class="plan-btn primary" id="btnSaveAgent">保存配置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       APPEARANCE & TYPOGRAPHY SETTINGS MODAL (Brand Dual Preview + Light + Density + SIL OFL Fonts)
+       ======================================================================= -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="dialog-card settings-width elevated-float">
+      <div class="dialog-header">
+        <div class="dialog-title-wrap">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" style="color:var(--accent)"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          <span>外观与字体设置</span>
+          <span class="dialog-sub">· Appearance, Light Layer &amp; Typography</span>
+        </div>
+        <button class="tb-icon-btn" id="btnCloseSettingsModal" title="关闭 (Esc)">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="settings-body">
+        <!-- Brand Icon 64px Dual Preview (Option D Final: Dark Obsidian + Light Porcelain) -->
+        <div class="brand-showcase">
+          <div class="brand-dual-icons">
+            <!-- 64px Dark Obsidian App Icon -->
+            <div class="brand-preview-tile">
+              <img src="./brand-icon.svg" width="64" height="64" alt="PointStudio Dark Icon" style="filter:drop-shadow(0 6px 14px rgba(0,0,0,0.42))" />
+              <span>Dark</span>
+            </div>
+
+            <!-- 64px Light Porcelain App Icon -->
+            <div class="brand-preview-tile">
+              <img src="./brand-icon-light.svg" width="64" height="64" alt="PointStudio Light Icon" style="filter:drop-shadow(0 6px 14px rgba(15,18,25,0.16))" />
+              <span>Light</span>
+            </div>
+          </div>
+
+          <div class="brand-showcase-meta">
+            <h4>PointStudio · Negative-Space Core P（定稿方案 D）</h4>
+            <p>立体建筑柱与连续金属圆环通过负空间雕出几何 P，圆心悬浮紫蓝结晶光珠。已导出 <code>brand-icon.svg</code>（暗）、<code>brand-icon-light.svg</code>（亮）与 <code>brand-icon-24.svg</code>（标题栏锐利版）。</p>
+          </div>
+        </div>
+
+        <!-- Section 1: Theme Mode -->
+        <div class="settings-section">
+          <div class="settings-sec-title">
+            <span>明暗主题</span>
+            <span class="settings-sec-hint">data-theme · startViewTransition</span>
+          </div>
+          <div class="choice-grid-2">
+            <button class="choice-card active" data-settings-theme="dark">
+              <div class="choice-card-top">
+                <span>Dark · 冷墨暗色</span>
+                <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+              </div>
+              <span class="choice-card-sub">Cool Midnight Slate (#0E1013 → #2B2C33)</span>
+            </button>
+            <button class="choice-card" data-settings-theme="light">
+              <div class="choice-card-top">
+                <span>Light · 瓷白亮色</span>
+                <svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
+              </div>
+              <span class="choice-card-sub">Crisp Porcelain (#FFFFFF → #E8E8EC)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Section 2: Accent Palettes -->
+        <div class="settings-section">
+          <div class="settings-sec-title">
+            <span>主题色盘</span>
+            <span class="settings-sec-hint">data-palette</span>
+          </div>
+          <div class="choice-grid-3">
+            <button class="choice-card active" data-set-palette="iris">
+              <div class="choice-card-top">
+                <span>Iris 靛紫</span>
+                <span class="palette-swatch-bar">
+                  <span class="palette-chip-sq" style="background:#9E8CFC"></span>
+                  <span class="palette-chip-sq" style="background:#6E56CF"></span>
+                </span>
+              </div>
+              <span class="choice-card-sub">默认主调 · 丁香紫</span>
+            </button>
+            <button class="choice-card" data-set-palette="cobalt">
+              <div class="choice-card-top">
+                <span>Cobalt 冰川蓝</span>
+                <span class="palette-swatch-bar">
+                  <span class="palette-chip-sq" style="background:#64B5FF"></span>
+                  <span class="palette-chip-sq" style="background:#2563EB"></span>
+                </span>
+              </div>
+              <span class="choice-card-sub">冷静工程 · 电光蓝</span>
+            </button>
+            <button class="choice-card" data-set-palette="teal">
+              <div class="choice-card-top">
+                <span>Teal 极光青</span>
+                <span class="palette-swatch-bar">
+                  <span class="palette-chip-sq" style="background:#3FD9C4"></span>
+                  <span class="palette-chip-sq" style="background:#0D9488"></span>
+                </span>
+              </div>
+              <span class="choice-card-sub">架构推演 · 翡翠青</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Section 3: Additive Optical Light Layer -->
+        <div class="settings-section">
+          <div class="settings-sec-title">
+            <span>独立光学光效层（累加属性）</span>
+            <span class="settings-sec-hint" id="settingsLightTokenHint">data-light="std soft"</span>
+          </div>
+          <div class="choice-grid-4">
+            <button class="choice-card" data-set-light="off">
+              <div class="choice-card-top"><span>Off</span></div>
+              <span class="choice-code-pill">off</span>
+              <span class="choice-card-sub">纯平锐利</span>
+            </button>
+            <button class="choice-card" data-set-light="soft">
+              <div class="choice-card-top"><span>Soft</span></div>
+              <span class="choice-code-pill">soft</span>
+              <span class="choice-card-sub">状态与光轨</span>
+            </button>
+            <button class="choice-card active" data-set-light="std soft">
+              <div class="choice-card-top"><span>Standard</span></div>
+              <span class="choice-code-pill">std soft</span>
+              <span class="choice-card-sub">顶光边材质</span>
+            </button>
+            <button class="choice-card" data-set-light="vivid std soft">
+              <div class="choice-card-top"><span>Vivid</span></div>
+              <span class="choice-code-pill">vivid std soft</span>
+              <span class="choice-card-sub">氛围+聚光</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Section 4: Density Scale -->
+        <div class="settings-section">
+          <div class="settings-sec-title">
+            <span>信息密度</span>
+            <span class="settings-sec-hint" id="settingsDensityHint">data-density="default" (1×)</span>
+          </div>
+          <div class="seg-control" id="densityControl">
+            <button class="seg-opt" data-set-density="compact">紧凑 · 0.85×</button>
+            <button class="seg-opt active" data-set-density="default">默认 · 1×</button>
+            <button class="seg-opt" data-set-density="cozy">宽松 · 1.15×</button>
+          </div>
+        </div>
+
+        <!-- Section 5: SIL OFL-1.1 Open Source Fonts -->
+        <div class="settings-section">
+          <div class="settings-sec-title">
+            <span>字体与等宽代码字体</span>
+            <span class="settings-sec-hint">仅限 SIL OFL-1.1 免费商用开源字体</span>
+          </div>
+          <div class="choice-grid-2">
+            <div class="field-group">
+              <label class="field-label" for="selectUiFont">全局界面字体</label>
+              <select class="field-select" id="selectUiFont">
+                <option value='"Inter", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif'>Inter + Noto Sans SC（默认 · SIL OFL-1.1）</option>
+                <option value='"IBM Plex Sans", "Noto Sans SC", "Microsoft YaHei", sans-serif'>IBM Plex Sans + Noto Sans SC（SIL OFL-1.1）</option>
+                <option value='"LXGW WenKai", "Noto Sans SC", "KaiTi", serif'>LXGW WenKai 霞鹜文楷（SIL OFL-1.1）</option>
+                <option value='"Plus Jakarta Sans", "Noto Sans SC", "PingFang SC", sans-serif'>Plus Jakarta Sans + Noto Sans SC（SIL OFL-1.1）</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="selectMonoFont">代码等宽字体</label>
+              <select class="field-select" id="selectMonoFont">
+                <option value='"JetBrains Mono", "Cascadia Code", Consolas, monospace'>JetBrains Mono（默认 · SIL OFL-1.1）</option>
+                <option value='"Cascadia Code", "JetBrains Mono", Consolas, monospace'>Cascadia Code（SIL OFL-1.1）</option>
+                <option value='"Fira Code", "JetBrains Mono", Consolas, monospace'>Fira Code（SIL OFL-1.1）</option>
+                <option value='"IBM Plex Mono", Consolas, monospace'>IBM Plex Mono（SIL OFL-1.1）</option>
+              </select>
+            </div>
+          </div>
+          <div class="font-preview-box">
+            <div class="font-preview-sans">界面排版预览：PointStudio 经典三栏桌面工作台，清晰区分主线任务与衍生架构决策。</div>
+            <div class="font-preview-mono">const lines = (carry + decoder.decode(chunk, { stream: true })).split(/\r?\n/);</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Subtle Floating Toast -->
+  <div class="toast elevated-float" id="toast"></div>
+
+  <script>
+    (() => {
+      const root = document.documentElement;
+
+      /* --- Toast helper --- */
+      let toastTimer = null;
+      const toastEl = document.getElementById('toast');
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      document.querySelectorAll('[data-toast]').forEach(el => {
+        el.addEventListener('click', () => showToast(el.getAttribute('data-toast')));
+      });
+
+      /* --- 1. Theme Toggle with ViewTransition Radial Feathered Reveal (480ms) --- */
+      const btnTheme = document.getElementById('btnThemeToggle');
+      const iconSun = document.getElementById('iconSun');
+      const iconMoon = document.getElementById('iconMoon');
+
+      function syncThemeUI() {
+        const cur = root.getAttribute('data-theme');
+        const isDark = cur === 'dark';
+        iconMoon.style.display = isDark ? 'block' : 'none';
+        iconSun.style.display = isDark ? 'none' : 'block';
+        document.querySelectorAll('[data-settings-theme]').forEach(btn => {
+          btn.classList.toggle('active', btn.getAttribute('data-settings-theme') === cur);
+        });
+      }
+      syncThemeUI();
+
+      function switchThemeWithReveal(nextTheme, clickEvent, fallbackEl) {
+        if (root.getAttribute('data-theme') === nextTheme) return;
+        const rect = (fallbackEl || btnTheme).getBoundingClientRect();
+        const x = (clickEvent && clickEvent.clientX) ? clickEvent.clientX : (rect.left + rect.width / 2);
+        const y = (clickEvent && clickEvent.clientY) ? clickEvent.clientY : (rect.top + rect.height / 2);
+        const maxRadius = Math.hypot(
+          Math.max(x, window.innerWidth - x),
+          Math.max(y, window.innerHeight - y)
+        ) + 72;
+
+        const applyTheme = () => {
+          root.setAttribute('data-theme', nextTheme);
+          syncThemeUI();
+        };
+
+        if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          applyTheme();
+          showToast(nextTheme === 'dark' ? '已切换至暗色模式 · Cool Midnight Slate' : '已切换至亮色模式 · Crisp Porcelain');
+          return;
+        }
+
+        const transition = document.startViewTransition(applyTheme);
+        transition.ready.then(() => {
+          const feather = 72;
+          document.documentElement.animate(
+            {
+              clipPath: [
+                `circle(0px at ${x}px ${y}px)`,
+                `circle(${maxRadius}px at ${x}px ${y}px)`
+              ],
+              filter: ['blur(1.2px)', 'blur(0px)']
+            },
+            {
+              duration: 480,
+              easing: 'cubic-bezier(0.38, 0, 0.08, 1)',
+              pseudoElement: '::view-transition-new(root)'
+            }
+          );
+          const rim = document.createElement('div');
+          rim.style.cssText = `
+            position:fixed;inset:0;pointer-events:none;z-index:10000;
+            background:radial-gradient(circle at ${x}px ${y}px,
+              transparent calc(var(--r, 0px) - ${feather}px),
+              rgba(158,140,252,0.18) var(--r, 0px),
+              transparent calc(var(--r, 0px) + 6px));
+          `;
+          document.body.appendChild(rim);
+          const start = performance.now();
+          function step(now) {
+            const t = Math.min(1, (now - start) / 480);
+            const eased = t < 0.5 ? 2.4 * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+            rim.style.setProperty('--r', `${eased * maxRadius}px`);
+            rim.style.opacity = String(1 - t);
+            if (t < 1) requestAnimationFrame(step);
+            else rim.remove();
+          }
+          requestAnimationFrame(step);
+        });
+      }
+
+      btnTheme.addEventListener('click', (e) => {
+        const nextTheme = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        switchThemeWithReveal(nextTheme, e, btnTheme);
+      });
+      document.querySelectorAll('[data-settings-theme]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          switchThemeWithReveal(btn.getAttribute('data-settings-theme'), e, btn);
+        });
+      });
+
+      /* --- 2. Popovers: Workspace Mount, Palette & Additive Optical Light --- */
+      const menus = [
+        { btn: document.getElementById('btnWorkspace'), menu: document.getElementById('wsPopover'), keepOpenInside: true },
+        { btn: document.getElementById('btnPalette'), menu: document.getElementById('menuPalette') },
+        { btn: document.getElementById('btnLight'), menu: document.getElementById('menuLight') }
+      ];
+      function closeAllMenus() {
+        menus.forEach(m => m.menu.classList.remove('open'));
+      }
+      menus.forEach(({ btn, menu, keepOpenInside }) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const wasOpen = menu.classList.contains('open');
+          closeAllMenus();
+          if (!wasOpen) menu.classList.add('open');
+        });
+        if (keepOpenInside) {
+          menu.addEventListener('click', (e) => e.stopPropagation());
+        }
+      });
+      document.addEventListener('click', closeAllMenus);
+
+      // Palette switching (synced between titlebar popover & settings modal)
+      const paletteNames = { iris: 'Iris', cobalt: 'Cobalt', teal: 'Teal' };
+      document.querySelectorAll('[data-set-palette]').forEach(item => {
+        item.addEventListener('click', () => {
+          const val = item.getAttribute('data-set-palette');
+          root.setAttribute('data-palette', val);
+          document.getElementById('paletteLabel').textContent = paletteNames[val];
+          document.querySelectorAll('[data-set-palette]').forEach(b => {
+            b.classList.toggle('active', b.getAttribute('data-set-palette') === val);
+          });
+          showToast(`主色盘已切换为 ${paletteNames[val]}`);
+        });
+      });
+
+      // Additive Optical Light switching (off | soft | std soft | vivid std soft)
+      const lightNames = {
+        'off': 'Off',
+        'soft': 'Soft',
+        'std soft': 'Standard',
+        'vivid std soft': 'Vivid'
+      };
+      document.querySelectorAll('[data-set-light]').forEach(item => {
+        item.addEventListener('click', () => {
+          const val = item.getAttribute('data-set-light');
+          root.setAttribute('data-light', val);
+          document.getElementById('lightLabel').textContent = lightNames[val] || val;
+          document.getElementById('settingsLightTokenHint').textContent = `data-light="${val}"`;
+          document.querySelectorAll('[data-set-light]').forEach(b => {
+            b.classList.toggle('active', b.getAttribute('data-set-light') === val);
+          });
+          showToast(`光学光效已切换为 ${lightNames[val]} (data-light="${val}")`);
+        });
+      });
+
+      // Density switching (compact 0.85x / default 1x / cozy 1.15x)
+      const densityLabels = { compact: 'compact (0.85×)', default: 'default (1×)', cozy: 'cozy (1.15×)' };
+      document.querySelectorAll('[data-set-density]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const val = btn.getAttribute('data-set-density');
+          root.setAttribute('data-density', val);
+          document.getElementById('settingsDensityHint').textContent = `data-density="${densityLabels[val]}"`;
+          document.querySelectorAll('[data-set-density]').forEach(b => b.classList.toggle('active', b === btn));
+          showToast(`信息密度已切换为 ${densityLabels[val]}`);
+        });
+      });
+
+      // SIL OFL-1.1 Font switching
+      const selectUiFont = document.getElementById('selectUiFont');
+      const selectMonoFont = document.getElementById('selectMonoFont');
+      selectUiFont.addEventListener('change', () => {
+        root.style.setProperty('--font-sans', selectUiFont.value);
+        showToast(`全局界面字体已切换：${selectUiFont.options[selectUiFont.selectedIndex].text.split('（')[0]}`);
+      });
+      selectMonoFont.addEventListener('change', () => {
+        root.style.setProperty('--font-mono', selectMonoFont.value);
+        showToast(`代码等宽字体已切换：${selectMonoFont.options[selectMonoFont.selectedIndex].text.split('（')[0]}`);
+      });
+
+      /* --- 3. Vivid Pointer Spotlight (sidebar & right panel ONLY) --- */
+      document.querySelectorAll('.spotlight-surface').forEach(panel => {
+        panel.addEventListener('pointermove', (e) => {
+          if (!(root.getAttribute('data-light') || '').split(/\s+/).includes('vivid')) return;
+          const r = panel.getBoundingClientRect();
+          panel.style.setProperty('--mx', `${e.clientX - r.left}px`);
+          panel.style.setProperty('--my', `${e.clientY - r.top}px`);
+        });
+        panel.addEventListener('pointerleave', () => {
+          panel.style.setProperty('--mx', '-999px');
+          panel.style.setProperty('--my', '-999px');
+        });
+      });
+
+      /* --- 3.5 Multi-Workspace Mount Popover Logic --- */
+      let wsPrimary = { name: 'PointStudio', path: 'd:/Project/PointStudio' };
+      let wsAttached = [
+        { name: 'cli-runtime', path: 'd:/Project/cli-runtime' },
+        { name: 'design-tokens', path: 'd:/Project/design-tokens' }
+      ];
+      const wsExtraPool = [
+        { name: 'point-protocol', path: 'd:/Project/point-protocol' },
+        { name: 'electron-shell', path: 'd:/Project/electron-shell' }
+      ];
+
+      function renderWorkspaces() {
+        document.getElementById('wsPrimaryLabel').textContent = wsPrimary.name;
+        const roBadge = document.getElementById('wsRoBadge');
+        roBadge.textContent = wsAttached.length > 0 ? `+${wsAttached.length} RO` : '0 RO';
+
+        document.getElementById('wsPrimarySlot').innerHTML = `
+          <div class="ws-repo-card primary">
+            <div class="ws-repo-meta">
+              <div class="ws-repo-name">
+                <span>${wsPrimary.name}</span>
+                <span class="ws-tag rw">Primary · 读写</span>
+              </div>
+              <div class="ws-repo-path">${wsPrimary.path}</div>
+            </div>
+          </div>
+        `;
+
+        const attachedEl = document.getElementById('wsAttachedList');
+        if (wsAttached.length === 0) {
+          attachedEl.innerHTML = `<div style="padding:10px 6px;font-size:11.5px;color:var(--text-3);text-align:center">暂无附挂只读仓库，可点击右上角挂载参考仓</div>`;
+        } else {
+          attachedEl.innerHTML = wsAttached.map((repo, idx) => `
+            <div class="ws-repo-card">
+              <div class="ws-repo-meta">
+                <div class="ws-repo-name">
+                  <span>${repo.name}</span>
+                  <span class="ws-tag ro">RO 只读</span>
+                </div>
+                <div class="ws-repo-path">${repo.path}</div>
+              </div>
+              <div class="ws-mini-actions">
+                <button class="ws-mini-btn" data-ws-promote="${idx}" title="切换为读写主仓">设为主仓</button>
+                <button class="ws-mini-btn danger" data-ws-remove="${idx}" title="解除只读挂载">移除</button>
+              </div>
+            </div>
+          `).join('');
+        }
+
+        attachedEl.querySelectorAll('[data-ws-promote]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.getAttribute('data-ws-promote'));
+            const prevPrimary = wsPrimary;
+            wsPrimary = wsAttached[idx];
+            wsAttached.splice(idx, 1, prevPrimary);
+            renderWorkspaces();
+            showToast(`已将 ${wsPrimary.name} 切换为 Primary 读写主仓`);
+          });
+        });
+
+        attachedEl.querySelectorAll('[data-ws-remove]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.getAttribute('data-ws-remove'));
+            const removed = wsAttached.splice(idx, 1)[0];
+            wsExtraPool.push(removed);
+            renderWorkspaces();
+            showToast(`已移除只读附挂仓 ${removed.name}`);
+          });
+        });
+      }
+      renderWorkspaces();
+
+      document.getElementById('btnMountExtraRo').addEventListener('click', () => {
+        if (wsExtraPool.length === 0) {
+          showToast('示例参考仓库均已挂载');
+          return;
+        }
+        const nextRepo = wsExtraPool.shift();
+        wsAttached.push(nextRepo);
+        renderWorkspaces();
+        showToast(`已挂载只读仓库 ${nextRepo.name}（可用 @${nextRepo.name}:path 引用）`);
+      });
+
+      /* --- 3.6 Agent Manager Modal & Unassigned Session Banner --- */
+      const agentModal = document.getElementById('agentModal');
+      const settingsModal = document.getElementById('settingsModal');
+      const unassignedBanner = document.getElementById('unassignedBanner');
+
+      let agents = [
+        { id: 'ag-arch', name: '架构 Agent', color: '#9E8CFC', model: 'Claude Sonnet 4.5', effort: 'deep' },
+        { id: 'ag-cli', name: 'CLI 测试官', color: '#3FD9C4', model: 'GPT-5.2 Codex', effort: 'standard' },
+        { id: 'ag-rev', name: '代码审查员', color: '#64B5FF', model: 'Gemini 2.5 Pro', effort: 'max' }
+      ];
+      let boundAgentId = 'ag-arch';
+      let editingAgentId = 'ag-arch';
+      let formColor = '#9E8CFC';
+      let formEffort = 'deep';
+
+      function getBoundAgent() {
+        return agents.find(a => a.id === boundAgentId) || null;
+      }
+
+      function syncBoundAgentUI() {
+        const ag = getBoundAgent();
+        const topName = document.getElementById('topAgentName');
+        const topModel = document.getElementById('topAgentModel');
+        const bottomModel = document.getElementById('bottomAgentModel');
+        const streamAv = document.getElementById('streamAgentAvatar');
+        const streamName = document.getElementById('streamAgentName');
+        const streamModel = document.getElementById('streamAgentModel');
+
+        if (ag) {
+          topName.textContent = ag.name;
+          topModel.textContent = `· ${ag.model}`;
+          bottomModel.textContent = ag.model;
+          streamAv.textContent = ag.name.slice(0, 1);
+          streamAv.style.color = ag.color;
+          streamAv.style.borderColor = ag.color;
+          streamName.textContent = ag.name;
+          streamModel.textContent = ag.model;
+          unassignedBanner.classList.remove('visible');
+        } else {
+          topName.textContent = '未分配 Agent';
+          topModel.textContent = '· 请改派或新建';
+          bottomModel.textContent = '未绑定模型';
+          unassignedBanner.classList.add('visible');
+          document.querySelector('.stream-scroll').scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }
+
+      function loadAgentIntoForm(id) {
+        editingAgentId = id;
+        const ag = agents.find(a => a.id === id);
+        if (!ag) return;
+        document.getElementById('inputAgentName').value = ag.name;
+        document.getElementById('selectAgentModel').value = ag.model;
+        formColor = ag.color;
+        formEffort = ag.effort;
+        document.getElementById('agentBoundHint').textContent = ag.id === boundAgentId ? '当前会话已绑定' : '未绑定当前会话';
+        document.querySelectorAll('#agentColorPicker .color-choice').forEach(b => {
+          b.classList.toggle('active', b.getAttribute('data-color') === formColor);
+        });
+        document.querySelectorAll('#agentEffortGroup .seg-opt').forEach(b => {
+          b.classList.toggle('active', b.getAttribute('data-effort') === formEffort);
+        });
+        renderAgentList();
+      }
+
+      function renderAgentList() {
+        const box = document.getElementById('agentListContainer');
+        if (agents.length === 0) {
+          box.innerHTML = `<div style="padding:14px 8px;font-size:11.5px;color:var(--text-3);text-align:center">暂无自建 Agent，请点击上方「新建 Agent」</div>`;
+          return;
+        }
+        box.innerHTML = agents.map(ag => `
+          <button class="agent-list-item ${ag.id === editingAgentId ? 'active' : ''}" data-select-agent="${ag.id}">
+            <span class="agent-swatch" style="background:${ag.color}">${ag.name.slice(0, 1)}</span>
+            <span class="agent-item-info">
+              <span class="agent-item-name">
+                <span>${ag.name}</span>
+                ${ag.id === boundAgentId ? '<span class="ro-badge" style="color:var(--accent)">当前</span>' : ''}
+              </span>
+              <span class="agent-item-model">${ag.model}</span>
+            </span>
+          </button>
+        `).join('');
+        box.querySelectorAll('[data-select-agent]').forEach(btn => {
+          btn.addEventListener('click', () => loadAgentIntoForm(btn.getAttribute('data-select-agent')));
+        });
+      }
+
+      document.querySelectorAll('#agentColorPicker .color-choice').forEach(btn => {
+        btn.addEventListener('click', () => {
+          formColor = btn.getAttribute('data-color');
+          document.querySelectorAll('#agentColorPicker .color-choice').forEach(b => b.classList.toggle('active', b === btn));
+        });
+      });
+      document.querySelectorAll('#agentEffortGroup .seg-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          formEffort = btn.getAttribute('data-effort');
+          document.querySelectorAll('#agentEffortGroup .seg-opt').forEach(b => b.classList.toggle('active', b === btn));
+        });
+      });
+
+      function openAgentModal(createNew = false) {
+        closeAllMenus();
+        if (createNew) {
+          const newId = `ag-${Date.now().toString(36)}`;
+          agents.push({ id: newId, name: `自建 Agent #${agents.length + 1}`, color: '#9E8CFC', model: 'Claude Sonnet 4.5', effort: 'deep' });
+          loadAgentIntoForm(newId);
+        } else if (agents.length > 0) {
+          loadAgentIntoForm(boundAgentId && agents.some(a => a.id === boundAgentId) ? boundAgentId : agents[0].id);
+        } else {
+          renderAgentList();
+        }
+        agentModal.classList.add('open');
+      }
+
+      document.getElementById('btnOpenAgentModal').addEventListener('click', () => openAgentModal(false));
+      document.getElementById('btnCloseAgentModal').addEventListener('click', () => agentModal.classList.remove('open'));
+      agentModal.addEventListener('click', (e) => { if (e.target === agentModal) agentModal.classList.remove('open'); });
+
+      document.getElementById('btnCreateAgent').addEventListener('click', () => {
+        const newId = `ag-${Date.now().toString(36)}`;
+        agents.push({ id: newId, name: `自建 Agent #${agents.length + 1}`, color: '#9E8CFC', model: 'Claude Sonnet 4.5', effort: 'deep' });
+        loadAgentIntoForm(newId);
+        showToast('已创建新 Agent 草稿，请设置名称与锁定模型');
+      });
+
+      document.getElementById('btnSaveAgent').addEventListener('click', () => {
+        const ag = agents.find(a => a.id === editingAgentId);
+        if (!ag) return;
+        ag.name = document.getElementById('inputAgentName').value.trim() || ag.name;
+        ag.model = document.getElementById('selectAgentModel').value;
+        ag.color = formColor;
+        ag.effort = formEffort;
+        if (!boundAgentId) boundAgentId = ag.id;
+        renderAgentList();
+        syncBoundAgentUI();
+        showToast(`已保存 ${ag.name}（锁定模型：${ag.model}）`);
+      });
+
+      document.getElementById('btnAssignAgent').addEventListener('click', () => {
+        const ag = agents.find(a => a.id === editingAgentId);
+        if (!ag) return;
+        boundAgentId = ag.id;
+        syncBoundAgentUI();
+        renderAgentList();
+        agentModal.classList.remove('open');
+        showToast(`当前会话已绑定至 ${ag.name} · ${ag.model}`);
+      });
+
+      document.getElementById('btnSimulateDeleteAgent').addEventListener('click', () => {
+        const targetId = boundAgentId || editingAgentId;
+        const idx = agents.findIndex(a => a.id === targetId);
+        if (idx === -1) {
+          showToast('当前会话已处于未归属状态');
+          return;
+        }
+        const removed = agents.splice(idx, 1)[0];
+        if (boundAgentId === removed.id) boundAgentId = null;
+        editingAgentId = agents[0] ? agents[0].id : null;
+        agentModal.classList.remove('open');
+        syncBoundAgentUI();
+        showToast(`已模拟删除「${removed.name}」，会话已解绑并亮出未归属引导横幅`);
+      });
+
+      document.getElementById('btnQuickReassign').addEventListener('click', () => {
+        if (agents.length > 0) {
+          boundAgentId = agents[0].id;
+          syncBoundAgentUI();
+          showToast(`已改派至「${agents[0].name}」（锁定模型：${agents[0].model}）`);
+        } else {
+          openAgentModal(true);
+        }
+      });
+      document.getElementById('btnBannerNewAgent').addEventListener('click', () => openAgentModal(true));
+
+      /* --- 3.7 Appearance & Typography Settings Modal --- */
+      document.getElementById('btnOpenSettingsModal').addEventListener('click', () => {
+        closeAllMenus();
+        settingsModal.classList.add('open');
+      });
+      document.getElementById('btnCloseSettingsModal').addEventListener('click', () => settingsModal.classList.remove('open'));
+      settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) settingsModal.classList.remove('open'); });
+
+      syncBoundAgentUI();
+
+      /* --- 4. Pane Collapse Toggles --- */
+      const leftSidebar = document.getElementById('leftSidebar');
+      const rightPanel = document.getElementById('rightPanel');
+      const btnLeft = document.getElementById('btnToggleLeft');
+      const btnRight = document.getElementById('btnToggleRight');
+
+      btnLeft.addEventListener('click', () => {
+        const collapsed = leftSidebar.classList.toggle('collapsed');
+        btnLeft.classList.toggle('active', !collapsed);
+      });
+      btnRight.addEventListener('click', () => {
+        const collapsed = rightPanel.classList.toggle('collapsed');
+        btnRight.classList.toggle('active', !collapsed);
+      });
+
+      /* --- 5. Sidebar Session Selection --- */
+      document.querySelectorAll('.session-row').forEach(row => {
+        row.addEventListener('click', () => {
+          document.querySelectorAll('.session-row').forEach(r => r.classList.remove('active'));
+          row.classList.add('active');
+          const title = row.getAttribute('data-session');
+          document.querySelector('.session-title').textContent = title;
+        });
+      });
+
+      /* --- 6. Thinking Row & CLI Cards Collapse --- */
+      document.getElementById('btnThinking').addEventListener('click', () => {
+        document.getElementById('thinkingWrap').classList.toggle('open');
+      });
+
+      document.querySelectorAll('[data-collapse-trigger]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          btn.closest('[data-collapsible]').classList.toggle('collapsed');
+        });
+      });
+
+      document.querySelectorAll('[data-diff-toggle]').forEach(row => {
+        row.addEventListener('click', () => {
+          const target = document.getElementById(row.getAttribute('data-diff-toggle'));
+          if (target) target.classList.toggle('open');
+        });
+      });
+
+      /* --- 7. Composer State Cycle: Running (.lux-orbit) <-> Approval (Amber Halo + Plan Review Card) --- */
+      const composerShell = document.getElementById('composerShell');
+      const btnStateCycle = document.getElementById('btnStateCycle');
+      const stateLabel = document.getElementById('stateLabel');
+      const stateIcon = document.getElementById('stateIcon');
+      const railDot = document.getElementById('railDot');
+      const railStep = document.getElementById('railStep');
+      const railText = document.getElementById('railText');
+      const topDot = document.getElementById('topStatusDot');
+      const sbActivePill = document.getElementById('sbActivePill');
+      const bashStatusPill = document.getElementById('bashStatusPill');
+      const planReviewCard = document.getElementById('planReviewCard');
+      const streamScroll = document.querySelector('.stream-scroll');
+      const composerInput = document.getElementById('composerInput');
+
+      function setWorkbenchState(nextState, toastMsg) {
+        if (nextState === 'approval') {
+          composerShell.setAttribute('data-state', 'approval');
+          btnStateCycle.className = 'state-toggle-btn approval-mode';
+          stateLabel.textContent = '批准并继续';
+          stateIcon.innerHTML = '<polyline points="20 6 9 17 4 12"/>';
+          railDot.className = 'status-dot amber pulse';
+          railStep.textContent = '等待审批';
+          railText.textContent = 'Plan Review 待确认后继续执行';
+          topDot.className = 'status-dot amber pulse';
+          sbActivePill.className = 'mini-pill approval';
+          sbActivePill.innerHTML = '<span class="status-dot amber pulse"></span>待审批';
+          bashStatusPill.className = 'mini-pill approval';
+          bashStatusPill.innerHTML = '已暂停';
+          planReviewCard.classList.add('visible');
+          requestAnimationFrame(() => {
+            streamScroll.scrollTo({ top: streamScroll.scrollHeight, behavior: 'smooth' });
+          });
+          showToast(toastMsg || '已切换至等待审批态（亮出 Plan Review 审批卡 + 琥珀呼吸光晕）');
+        } else {
+          composerShell.setAttribute('data-state', 'running');
+          btnStateCycle.className = 'state-toggle-btn stop-mode';
+          stateLabel.textContent = '停止 / 切审批';
+          stateIcon.innerHTML = '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>';
+          railDot.className = 'status-dot green pulse';
+          railStep.textContent = '第 4/7 步';
+          railText.textContent = '正在运行 vitest';
+          topDot.className = 'status-dot green pulse';
+          sbActivePill.className = 'mini-pill running';
+          sbActivePill.innerHTML = '<span class="status-dot green pulse"></span>运行中';
+          bashStatusPill.className = 'mini-pill running';
+          bashStatusPill.innerHTML = '<span class="status-dot green pulse"></span>运行中';
+          planReviewCard.classList.remove('visible');
+          showToast(toastMsg || '已恢复 CLI 运行态（.lux-orbit 绕边流光）');
+        }
+      }
+
+      btnStateCycle.addEventListener('click', () => {
+        const cur = composerShell.getAttribute('data-state');
+        setWorkbenchState(cur === 'running' ? 'approval' : 'running');
+      });
+
+      document.getElementById('btnPlanApprove').addEventListener('click', () => {
+        setWorkbenchState('running', '已批准 Plan Review，继续执行第 5–7 步');
+      });
+      document.getElementById('btnPlanRevise').addEventListener('click', () => {
+        composerInput.value = '请调整第 2 步：Points Board 同步仅在显式拍板时写回本地文件。';
+        composerInput.focus();
+        showToast('已在输入框准备好修改意见，发送后重新生成计划');
+      });
+      document.getElementById('btnPlanReject').addEventListener('click', () => {
+        setWorkbenchState('running', '已拒绝该变更计划并回到待命/运行状态');
+      });
+
+      /* --- 8. Attachment #1 Close & Restore + Lightbox --- */
+      const attachTray = document.getElementById('attachTray');
+      document.getElementById('btnRemoveThumb').addEventListener('click', (e) => {
+        e.stopPropagation();
+        attachTray.classList.add('empty');
+        showToast('已移除附件 #1（点击回形针图标可恢复）');
+      });
+      document.getElementById('btnAttach').addEventListener('click', () => {
+        if (attachTray.classList.contains('empty')) {
+          attachTray.classList.remove('empty');
+          showToast('已重新附加图片 #1');
+        } else {
+          showToast('支持拖拽或粘贴图片，自动同步为内联 [🖼 图片 #N]');
+        }
+      });
+
+      const lightbox = document.getElementById('lightboxModal');
+      document.querySelectorAll('[data-open-lightbox]').forEach(el => {
+        el.addEventListener('click', () => lightbox.classList.add('open'));
+      });
+      document.getElementById('btnCloseLightbox').addEventListener('click', () => lightbox.classList.remove('open'));
+      lightbox.addEventListener('click', (e) => {
+        if (e.target === lightbox) lightbox.classList.remove('open');
+      });
+
+      /* --- 9. Model Lock Explanation --- */
+      [document.getElementById('btnModelLockTop'), document.getElementById('btnModelLockBottom')].forEach(el => {
+        el.addEventListener('click', () => {
+          showToast('模型已锁定为 Claude Sonnet 4.5（由「架构 Agent」配置指定，会话内不可临时切换）');
+        });
+      });
+
+      /* --- 10. Right Panel Segmented Tabs + Branch Selection + Fullscreen Board --- */
+      document.querySelectorAll('[data-rp-tab]').forEach(tab => {
+        tab.addEventListener('click', () => {
+          const key = tab.getAttribute('data-rp-tab');
+          document.querySelectorAll('[data-rp-tab]').forEach(t => t.classList.toggle('active', t === tab));
+          document.querySelectorAll('.rp-pane').forEach(p => p.classList.toggle('active', p.id === `pane-${key}`));
+        });
+      });
+
+      document.querySelectorAll('.pb-branch-item').forEach(item => {
+        item.addEventListener('click', () => {
+          document.querySelectorAll('.pb-branch-item').forEach(i => i.classList.remove('selected'));
+          item.classList.add('selected');
+        });
+      });
+
+      let forkCount = 3;
+      const fsChildrenCol = document.getElementById('fsChildrenCol');
+      const fsConnectorSvg = document.getElementById('fsConnectorSvg');
+
+      function redrawFsConnectors() {
+        const rows = fsChildrenCol.children;
+        const count = rows.length;
+        const h = Math.max(280, count * 98);
+        const midY = h / 2;
+        fsConnectorSvg.setAttribute('height', String(h));
+        fsConnectorSvg.setAttribute('viewBox', `0 0 88 ${h}`);
+        const colors = ['var(--green)', 'var(--accent)', 'var(--amber)'];
+        let paths = '';
+        let dots = `<circle cx="0" cy="${midY}" r="3.5" fill="var(--accent)"/>`;
+        for (let i = 0; i < count; i++) {
+          const y = count === 1 ? midY : (42 + (i * (h - 84)) / (count - 1));
+          const col = colors[i] || 'var(--accent)';
+          const sw = i === 1 ? '2' : '1.6';
+          paths += `<path d="M0 ${midY} C44 ${midY}, 44 ${y}, 88 ${y}" stroke="${col}" stroke-width="${sw}" stroke-opacity="0.8"/>`;
+          dots += `<circle cx="88" cy="${y}" r="3" fill="${col}"/>`;
+        }
+        fsConnectorSvg.innerHTML = paths + dots;
+      }
+
+      function addForkNode() {
+        forkCount += 1;
+        const title = `新派生架构细节点 #${forkCount}`;
+        const wrap = document.createElement('div');
+        wrap.className = 'pb-branch-item state-active active-branch';
+        wrap.innerHTML = `
+          <button class="pb-node-card elevated-card">
+            <div class="pb-node-top">
+              <span class="pb-node-title">${title}</span>
+              <span class="pb-badge exploring">推演中</span>
+            </div>
+            <div class="pb-node-desc">从主线任务分叉，独立推演边界条件后再拍板回流</div>
+          </button>
+        `;
+        wrap.addEventListener('click', () => {
+          document.querySelectorAll('.pb-branch-item').forEach(i => i.classList.remove('selected'));
+          wrap.classList.add('selected');
+        });
+        document.getElementById('pbBranches').appendChild(wrap);
+
+        const fsRow = document.createElement('div');
+        fsRow.className = 'fs-branch-row';
+        fsRow.innerHTML = `
+          <div class="fs-node elevated-card" style="border-color:var(--accent-border)">
+            <div class="pb-node-top">
+              <span class="pb-node-title">${title}</span>
+              <span class="pb-badge exploring">推演中</span>
+            </div>
+            <div class="pb-node-desc">从主线任务动态派生，待边界推演后拍板回流</div>
+          </div>
+        `;
+        fsChildrenCol.appendChild(fsRow);
+        redrawFsConnectors();
+        showToast(`已派生细节点 #${forkCount}`);
+      }
+
+      document.getElementById('btnForkNode').addEventListener('click', addForkNode);
+      document.getElementById('btnFsAddNode').addEventListener('click', addForkNode);
+
+      /* Fullscreen Canvas Zoom & Fit Controls */
+      let fsZoom = 100;
+      const fsViewport = document.getElementById('fsViewport');
+      const fsZoomVal = document.getElementById('fsZoomVal');
+      function applyFsZoom() {
+        fsViewport.style.transform = `scale(${fsZoom / 100})`;
+        fsZoomVal.textContent = `${fsZoom}%`;
+      }
+      document.getElementById('btnFsZoomOut').addEventListener('click', () => {
+        fsZoom = Math.max(60, fsZoom - 10);
+        applyFsZoom();
+      });
+      document.getElementById('btnFsZoomIn').addEventListener('click', () => {
+        fsZoom = Math.min(140, fsZoom + 10);
+        applyFsZoom();
+      });
+      document.getElementById('btnFsFit').addEventListener('click', () => {
+        fsZoom = 100;
+        applyFsZoom();
+        showToast('画布已重置为 100% 居中适应');
+      });
+
+      const fsBoard = document.getElementById('fsBoard');
+      document.getElementById('btnFullscreenBoard').addEventListener('click', () => fsBoard.classList.add('open'));
+      document.getElementById('btnCloseFsBoard').addEventListener('click', () => fsBoard.classList.remove('open'));
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          lightbox.classList.remove('open');
+          fsBoard.classList.remove('open');
+          agentModal.classList.remove('open');
+          settingsModal.classList.remove('open');
+          closeAllMenus();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

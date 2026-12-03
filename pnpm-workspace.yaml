@@ -1,4 +1,3 @@
-
 # 机器状态外置：pnpm 11 的设置项从 .npmrc 移到了这里。
 # storeDir 指向仓库外，避免内容仓库落进项目目录。
 storeDir: D:/deveTools/pnpm-store
@@ -8,3 +7,4 @@ storeDir: D:/deveTools/pnpm-store
 allowBuilds:
   electron: true
   esbuild: true
+  node-pty: true

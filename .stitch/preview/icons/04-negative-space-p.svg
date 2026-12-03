@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>PointStudio Icon D — Negative-Space Core P (负空间核心点)</title>
+  <defs>
+    <linearGradient id="d_bg" x1="512" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#202334"/>
+      <stop offset="50%" stop-color="#131622"/>
+      <stop offset="100%" stop-color="#0A0C12"/>
+    </linearGradient>
+    <radialGradient id="d_spill" cx="540" cy="430" r="310" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9E8CFC" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#5DA9FF" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="d_rim" x1="512" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="22%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#9E8CFC" stop-opacity="0.18"/>
+    </linearGradient>
+    <!-- Continuous sculptural loop ribbon -->
+    <linearGradient id="d_ribbon1" x1="270" y1="210" x2="740" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="52%" stop-color="#E5E9F4"/>
+      <stop offset="100%" stop-color="#AEB7CC"/>
+    </linearGradient>
+    <linearGradient id="d_stem" x1="340" y1="420" x2="340" y2="810" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C8D0E2"/>
+      <stop offset="100%" stop-color="#7E879E"/>
+    </linearGradient>
+    <linearGradient id="d_orb" x1="468" y1="358" x2="612" y2="502" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E5DEFF"/>
+      <stop offset="48%" stop-color="#9E8CFC"/>
+      <stop offset="100%" stop-color="#5DA9FF"/>
+    </linearGradient>
+    <filter id="d_sh" x="190" y="170" width="660" height="710" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="22" stdDeviation="24" flood-color="#040508" flood-opacity="0.65"/>
+    </filter>
+    <filter id="d_orbGlow" x="380" y="270" width="320" height="320" filterUnits="userSpaceOnUse">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="22" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="d_clip"><rect x="64" y="64" width="896" height="896" rx="204"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#d_clip)">
+    <rect x="64" y="64" width="896" height="896" rx="204" fill="url(#d_bg)"/>
+    <circle cx="540" cy="430" r="310" fill="url(#d_spill)"/>
+  </g>
+  <rect x="66" y="66" width="892" height="892" rx="202" stroke="url(#d_rim)" stroke-width="4"/>
+
+  <!-- Sculptural Architectural Stem + Floating Ring forming Negative-Space P -->
+  <g filter="url(#d_sh)">
+    <!-- Rear vertical architectural pillar -->
+    <rect x="276" y="424" width="132" height="384" rx="66" fill="url(#d_stem)"/>
+    <!-- Front luminous continuous torus-ring bowl -->
+    <path fill-rule="evenodd" clip-rule="evenodd"
+      d="M540 212C660.4 212 758 309.6 758 430C758 550.4 660.4 648 540 648H342C305.5 648 276 618.5 276 582V430C276 309.6 373.6 212 494 212H540ZM540 318C478.1 318 428 368.1 428 430C428 491.9 478.1 542 540 542C601.9 542 652 491.9 652 430C652 368.1 601.9 318 540 318Z"
+      fill="url(#d_ribbon1)"/>
+  </g>
+
+  <!-- Suspended Glowing Core Point INSIDE the Negative-Space Aperture -->
+  <g filter="url(#d_orbGlow)">
+    <circle cx="540" cy="430" r="72" fill="url(#d_orb)"/>
+  </g>
+  <circle cx="540" cy="430" r="70.5" stroke="#FFFFFF" stroke-opacity="0.48" stroke-width="3"/>
+  <ellipse cx="518" cy="404" rx="22" ry="13" transform="rotate(-32 518 404)" fill="#FFFFFF" fill-opacity="0.52"/>
+</svg>

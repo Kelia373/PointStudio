@@ -1,0 +1,32 @@
+{
+  "projectId": "16873412037859370395",
+  "projectName": "projects/16873412037859370395",
+  "title": "PointStudio",
+  "designMdPath": ".stitch/DESIGN.md",
+  "designMdScreen": {
+    "id": "14308581877113389289",
+    "sourceScreen": "projects/16873412037859370395/screens/14308581877113389289"
+  },
+  "designSystem": {
+    "displayName": "PointStudio — Iris Dark",
+    "status": "bound",
+    "deviceType": "DESKTOP",
+    "defaultTheme": "dark",
+    "defaultPalette": "iris",
+    "assetId": "d1f0ab35e83542c1be67c571539ee270",
+    "assetName": "assets/d1f0ab35e83542c1be67c571539ee270"
+  },
+  "screens": [
+    {
+      "slug": "01-main-workbench-dark",
+      "id": "607eb29053284e5785e5dede7a4c091e",
+      "name": "projects/16873412037859370395/screens/607eb29053284e5785e5dede7a4c091e",
+      "title": "PointStudio — 01-main-workbench-dark",
+      "deviceType": "DESKTOP",
+      "width": 2560,
+      "height": 2194,
+      "localPng": ".stitch/designs/01-main-workbench-dark.png",
+      "localHtml": ".stitch/designs/01-main-workbench-dark.html"
+    }
+  ]
+}

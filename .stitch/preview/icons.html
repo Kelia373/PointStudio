@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-stage="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PointStudio — 品牌图标方案挑选画廊</title>
+  <style>
+    :root {
+      --font-sans: "Inter", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      --accent: #9E8CFC;
+      --accent-soft: rgba(158, 140, 252, 0.14);
+      --accent-border: rgba(158, 140, 252, 0.34);
+    }
+
+    [data-stage="dark"] {
+      --bg: #0E1013;
+      --surface: #16181D;
+      --surface-2: #1E2027;
+      --stage-well: #0B0D11;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --text: #E7E8EB;
+      --text-2: #A7ABB4;
+      --text-3: #7C828C;
+      --rim: inset 0 1px 0 rgba(255, 255, 255, 0.065);
+    }
+
+    [data-stage="light"] {
+      --bg: #F5F6F8;
+      --surface: #FFFFFF;
+      --surface-2: #EFEFF4;
+      --stage-well: #E9EBF0;
+      --border: rgba(15, 18, 25, 0.09);
+      --border-strong: rgba(15, 18, 25, 0.16);
+      --text: #1D2129;
+      --text-2: #4E5560;
+      --text-3: #6D7480;
+      --rim: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+
+    [data-stage="wallpaper"] {
+      --bg: #11131A;
+      --surface: rgba(22, 24, 32, 0.78);
+      --surface-2: rgba(34, 37, 48, 0.85);
+      --stage-well: linear-gradient(135deg, #272245 0%, #192A46 52%, #132C2D 100%);
+      --border: rgba(255, 255, 255, 0.12);
+      --border-strong: rgba(255, 255, 255, 0.22);
+      --text: #F0F2F5;
+      --text-2: #B6BCC8;
+      --text-3: #8990A0;
+      --rim: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Top Bar */
+    .topbar {
+      height: 52px;
+      padding: 0 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+    .tb-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .tb-title h1 {
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .tb-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+    }
+    .tb-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .seg {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      gap: 2px;
+    }
+    .seg button {
+      border: none;
+      background: none;
+      color: var(--text-2);
+      font: inherit;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 120ms, color 120ms;
+    }
+    .seg button.active {
+      background: var(--surface-2);
+      color: var(--text);
+      font-weight: 500;
+    }
+    .back-link {
+      text-decoration: none;
+      color: var(--text-2);
+      font-size: 12px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      transition: border-color 120ms, color 120ms;
+    }
+    .back-link:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+
+    /* 3x2 Gallery Grid */
+    .grid-wrap {
+      flex: 1;
+      padding: 20px 24px 22px;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--rim);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: border-color 160ms, transform 160ms;
+      cursor: pointer;
+    }
+    .card:hover {
+      border-color: var(--accent-border);
+      transform: translateY(-1px);
+    }
+    .card.picked {
+      border-color: var(--accent);
+      box-shadow: var(--rim), 0 0 0 1px var(--accent);
+    }
+
+    .card-stage {
+      flex: 1;
+      background: var(--stage-well);
+      padding: 18px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      border-bottom: 1px solid var(--border);
+      min-height: 180px;
+    }
+    .hero-icon {
+      width: 128px;
+      height: 128px;
+      filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.42));
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+      flex-shrink: 0;
+    }
+    .card:hover .hero-icon {
+      transform: scale(1.04);
+    }
+
+    /* Multi-size Legibility Column */
+    .size-ladder {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+      padding-left: 16px;
+      border-left: 1px solid var(--border);
+    }
+    .size-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .size-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-3);
+    }
+    .dock-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+    }
+    [data-stage="light"] .dock-pill {
+      background: rgba(255, 255, 255, 0.72);
+    }
+
+    .card-info {
+      padding: 13px 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .key-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .card-slug {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-3);
+    }
+    .card-desc {
+      font-size: 12px;
+      color: var(--text-2);
+      line-height: 1.5;
+    }
+
+    /* Zoom Modal */
+    .zoom-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 8, 12, 0.78);
+      backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms;
+      z-index: 100;
+    }
+    .zoom-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .zoom-card {
+      width: 460px;
+      padding: 28px;
+      border-radius: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      text-align: center;
+    }
+    .zoom-card img {
+      width: 260px;
+      height: 260px;
+      filter: drop-shadow(0 18px 36px rgba(0, 0, 0, 0.5));
+    }
+    .zoom-close {
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      font: inherit;
+      font-size: 12px;
+      padding: 6px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="tb-title">
+        <h1>PointStudio 品牌图标候选方案</h1>
+        <span class="tb-badge">6 Directions · 1024×1024 Vector SVG</span>
+      </div>
+      <div class="tb-controls">
+        <div class="seg" id="stageSwitcher">
+          <button class="active" data-stage="dark">暗色桌面</button>
+          <button data-stage="light">亮色桌面</button>
+          <button data-stage="wallpaper">彩色壁纸底</button>
+        </div>
+        <a class="back-link" href="./index.html">← 返回三栏工作台原型</a>
+      </div>
+    </header>
+
+    <main class="grid-wrap" id="gallery"></main>
+  </div>
+
+  <div class="zoom-backdrop" id="zoomModal">
+    <div class="zoom-card">
+      <img id="zoomImg" src="" alt="" />
+      <h2 id="zoomTitle" style="font-size:16px"></h2>
+      <p id="zoomDesc" style="font-size:12.5px;color:var(--text-2);line-height:1.6"></p>
+      <div id="zoomFile" style="font-family:var(--font-mono);font-size:11px;color:var(--text-3)"></div>
+      <button class="zoom-close" id="btnZoomClose">关闭细节预览 (Esc)</button>
+    </div>
+  </div>
+
+  <script>
+    const icons = [
+      {
+        key: 'A',
+        name: '折光棱点 · Focal Prism',
+        file: 'icons/01-focal-prism.svg',
+        desc: '完全去字母化。两片精切斜角金属折面互锁围合出中心发光结晶棱点，国际一线工具软件（Linear / Raycast）抽象雕塑质感。'
+      },
+      {
+        key: 'B',
+        name: '分叉结晶树 · Branch & Crystallize',
+        file: 'icons/02-branch-crystallize.svg',
+        desc: '直指 Points Board 灵魂：金属主干脊线向右分叉出两条精准圆弧轨道，末端托举靛紫活跃点与翡翠青已结晶节点，隐约构成抽象 P 轮廓。'
+      },
+      {
+        key: 'C',
+        name: '极简终端光核 · CLI Aperture',
+        file: 'icons/03-terminal-point.svg',
+        desc: '向 CLI Coding Agent 致敬：立体双层金属折翼提示符「>」精准指向右侧高纯度发光光核「●」，极简硬核，16px 托盘下辨识度拉满。'
+      },
+      {
+        key: 'D',
+        name: '负空间核心点 · Negative-Space P',
+        file: 'icons/04-negative-space-p.svg',
+        desc: '跳出平面字标：立体建筑柱与圆环丝带通过负空间「雕」出几何 P，并将紫蓝能量珠嵌入环内圆心，Apple 原生工业体积感。'
+      },
+      {
+        key: 'E',
+        name: '引力光轨 · Orbital Nexus',
+        file: 'icons/05-orbital-nexus.svg',
+        desc: '呼应招牌 .lux-orbit 绕边流光：双道精密斜交金属光轨环绕高纯度核心球体与微卫星节点，瑞士精密表盘与天文仪气质。'
+      },
+      {
+        key: 'F',
+        name: '三栏折面 · Studio Tri-Facet',
+        file: 'icons/06-tri-pane-gem.svg',
+        desc: '致敬经典三栏工作台：三块错落微浮雕面板呈现理性包豪斯工业美学，右上角 Points Board 坐标点亮一颗靛紫结晶圆点。'
+      }
+    ];
+
+    const gallery = document.getElementById('gallery');
+    const zoomModal = document.getElementById('zoomModal');
+
+    icons.forEach(item => {
+      const card = document.createElement('article');
+      card.className = 'card';
+      card.innerHTML = `
+        <div class="card-stage">
+          <img class="hero-icon" src="./${item.file}" alt="${item.name}" />
+          <div class="size-ladder">
+            <div class="size-row">
+              <span class="size-meta">40px Dock</span>
+              <span class="dock-pill"><img src="./${item.file}" width="40" height="40" alt="" /></span>
+            </div>
+            <div class="size-row">
+              <span class="size-meta">24px 顶栏</span>
+              <span class="dock-pill"><img src="./${item.file}" width="24" height="24" alt="" /></span>
+            </div>
+            <div class="size-row">
+              <span class="size-meta">16px 托盘</span>
+              <span class="dock-pill"><img src="./${item.file}" width="16" height="16" alt="" /></span>
+            </div>
+          </div>
+        </div>
+        <div class="card-info">
+          <div class="card-head">
+            <div class="card-name"><span class="key-tag">${item.key}</span><span>${item.name}</span></div>
+            <span class="card-slug">${item.file.split('/')[1]}</span>
+          </div>
+          <p class="card-desc">${item.desc}</p>
+        </div>
+      `;
+      card.addEventListener('click', () => {
+        document.querySelectorAll('.card').forEach(c => c.classList.remove('picked'));
+        card.classList.add('picked');
+        document.getElementById('zoomImg').src = `./${item.file}`;
+        document.getElementById('zoomTitle').textContent = `方案 ${item.key} — ${item.name}`;
+        document.getElementById('zoomDesc').textContent = item.desc;
+        document.getElementById('zoomFile').textContent = `.stitch/preview/${item.file}`;
+        zoomModal.classList.add('open');
+      });
+      gallery.appendChild(card);
+    });
+
+    document.querySelectorAll('#stageSwitcher button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const stage = btn.getAttribute('data-stage');
+        document.documentElement.setAttribute('data-stage', stage);
+        document.querySelectorAll('#stageSwitcher button').forEach(b => b.classList.toggle('active', b === btn));
+      });
+    });
+
+    document.getElementById('btnZoomClose').addEventListener('click', () => zoomModal.classList.remove('open'));
+    zoomModal.addEventListener('click', (e) => { if (e.target === zoomModal) zoomModal.classList.remove('open'); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') zoomModal.classList.remove('open'); });
+  </script>
+</body>
+</html>
