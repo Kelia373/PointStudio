@@ -154,6 +154,19 @@ test('hook 的 cwd 为空串或缺失时不得覆盖已有目录（否则运行�
   }
 })
 
+test('started 的 cwd 为 null / 空串 / 纯空白时都按「不知道」处理', () => {
+  // 空串不是目录：它会让 effectiveCwd 变成 '' 而非 null，
+  // 运行条就会渲染成一片空白，而不是明确说「目录未知」。
+  for (const value of [null, '', '   ']) {
+    const state = reduceCliEvent(
+      createInitialCliState('command-code'),
+      { type: 'started', pid: 1, cwd: value as never, hooksConnected: false },
+      NOW
+    )
+    assert.equal(state.cwd, null, `cwd=${JSON.stringify(value)} 应归一成 null`)
+  }
+})
+
 test('stop-failed 退回 running，不停在 stopping（否则两个按钮都不通）', () => {
   let state = reduceCliEvent(
     createInitialCliState('command-code'),

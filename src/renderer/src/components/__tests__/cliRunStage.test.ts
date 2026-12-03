@@ -53,7 +53,24 @@ test('订阅只在挂载时建立一次：切会话（cwd 变化）不得重订�
     'dispatch',
     '订阅只该依赖稳定的 dispatch：依赖越多，重订阅的机会越多'
   )
-  assert.match(stage, /cwdRef\.current = cwd/, 'effect 内读最新 cwd 要走 ref')
+  // effect 里也不该读 cwd：既然不依赖它，读到的就是陈旧闭包值，比不读更危险。
+  // 目录同步改由 hook 事件的 cwd 负责，effect 内不需要 cwd。
+  assert.equal(
+    /cwdRef/.test(subscribeBlock),
+    false,
+    '订阅 effect 不应读 cwd 闭包（陈旧值；目录以 hook cwd 为准）'
+  )
+})
+
+test('挂载同步 status 时传 null 而不是空串（空串会渲染成一条空路径）', () => {
+  const subscribeAt = stage.indexOf('cli.onEvent(')
+  const subscribeBlock = stage.slice(subscribeAt, subscribeAt + 2000)
+  assert.equal(
+    /cwd: cwdRef\.current \?\? ''/.test(subscribeBlock),
+    false,
+    '不能用空串冒充目录：null 才是「不知道」，空串会让运行条变成空白'
+  )
+  assert.match(subscribeBlock, /cwd: null/, '同步来的 started 应如实传 null')
 })
 
 test('运行条显示真实在跑的目录，而不是当前会话的目录', () => {
