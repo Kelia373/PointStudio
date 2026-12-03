@@ -1,0 +1,104 @@
+// CLI 执行流面板的结构红线。
+//
+// 这个组件的失败模式都不是「长得丑」，而是「状态说谎」或「资源泄漏」：
+// 1. 高频 output 不批处理 → 一秒几十次 setState，界面卡成幻灯片；
+// 2. exited 前不 flush 尾帧 → 进程崩溃前最后几百毫秒的输出永远看不到，
+//    而那正是排错最需要的那几行；
+// 3. 卸载不取消订阅 → 切回对话后仍在校验旧 PTY 的字节，内存与重复渲染一起涨；
+// 4. 未挂工作区还允许启动 → 主进程会拒绝，但错误码只会显示一句「参数不对」，
+//    用户不知道该怎么办；
+// 5. 没接通 hook 却显示绿色 → 用户以为有工具事件，其实只有裸终端。
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const stage = readFileSync(new URL('../CliRunStage.tsx', import.meta.url), 'utf8')
+
+test('输出走 rafBatcher 帧级批处理，exited 时强制 flush 尾帧', () => {
+  assert.ok(stage.includes('createRafBatcher'), '必须用 rafBatcher 合并高频输出')
+  const exitedAt = stage.indexOf("event.type === 'exited'")
+  assert.ok(exitedAt > 0, '必须有 exited 分支')
+  const exitedBody = stage.slice(exitedAt, exitedAt + 400)
+  assert.ok(exitedBody.includes('flushNow'), 'exited 分支里就要 flush，不能等卸载')
+  // flush 必须在落 exited 状态之前：顺序反了尾帧会盖在「已退出」之后
+  const flushAt = exitedBody.indexOf('flushNow')
+  const dispatchAt = exitedBody.indexOf("type: 'exited'")
+  assert.ok(flushAt < dispatchAt, 'flushNow 必须排在 dispatch exited 之前')
+})
+
+test('挂载时先同步 status 再订阅事件；卸载必须取消订阅', () => {
+  assert.ok(stage.includes('cli.status()'), '挂载时必须先同步主进程状态')
+  assert.ok(stage.includes('cli.onEvent('), '必须订阅主进程事件')
+  assert.ok(
+    /return \(\) => \{[\s\S]{0,200}offEvent/.test(stage),
+    'effect 清理函数必须调用取消订阅（否则切回对话后仍在收事件）'
+  )
+})
+
+test('订阅只在挂载时建立一次：切会话（cwd 变化）不得重订阅打断运行', () => {
+  // onEvent 订阅块（从 cli.onEvent 到它的清理函数）不能把 cwd 放进依赖数组：
+  // 切会话就会拆掉重挂，正在跑的进程会丢订阅、缓冲被 flush，输出从此对不上。
+  const subscribeAt = stage.indexOf('cli.onEvent(')
+  assert.ok(subscribeAt > 0, '必须订阅主进程事件')
+  const subscribeBlock = stage.slice(subscribeAt, subscribeAt + 2000)
+  const deps = /\}, \[([^\]]*)\]\)/.exec(subscribeBlock)
+  assert.ok(deps, '订阅 effect 必须有依赖数组')
+  assert.equal(
+    deps![1]!.includes('cwd'),
+    false,
+    `订阅 effect 的依赖不能含 cwd（实际 ${deps![1]!.trim()}）`
+  )
+  assert.equal(
+    deps![1]!.trim(),
+    'dispatch',
+    '订阅只该依赖稳定的 dispatch：依赖越多，重订阅的机会越多'
+  )
+  assert.match(stage, /cwdRef\.current = cwd/, 'effect 内读最新 cwd 要走 ref')
+})
+
+test('运行条显示真实在跑的目录，而不是当前会话的目录', () => {
+  // 主进程只允许一个运行：运行中切到别的会话，进程仍在原目录里。
+  assert.ok(stage.includes('effectiveCwd'), '运行条必须用 effectiveCwd（优先取状态里的真实目录）')
+})
+
+test('未挂工作区时禁止启动，并给出可点的挂载入口', () => {
+  assert.ok(stage.includes('disabled={!canStart}'), '没有 cwd 必须禁用启动按钮')
+  assert.ok(stage.includes('onMountWorkspace'), '必须复用既有挂载工作区动作')
+  assert.ok(stage.includes('需要先挂一个工作区') || stage.includes('先挂工作区'), '缺工作区要有引导文案')
+})
+
+test('hooksConnected 为 false 时明确说明只有终端输出', () => {
+  assert.ok(stage.includes('hooksConnected'), '运行条必须反映 hook 接通状态')
+  assert.ok(
+    stage.includes('未接通 Hook') || stage.includes('仅终端输出'),
+    '未接通必须直说，不能只显示一个灰点'
+  )
+})
+
+test('单实例约束：运行中禁用重复启动', () => {
+  const startBtn = stage.indexOf('cli.start(')
+  assert.ok(startBtn > 0, '必须有启动动作')
+  assert.ok(
+    /disabled=\{[^}]*running/.test(stage),
+    '启动按钮必须在运行中禁用（两个 CLI 抢同一工作区会互相改文件）'
+  )
+})
+
+test('投递结果用四态文案，而不是「成功 / 失败」二元', () => {
+  assert.ok(stage.includes('formatDisposalLabel'), '必须走四态文案映射')
+  assert.equal(stage.includes("'已执行'"), false, '不得把 handed-to-terminal 说成已执行')
+})
+
+test('运行态输入栏挂 .lux-orbit，且状态走 data-* 交给 CSS', () => {
+  assert.ok(stage.includes('lux-orbit'), '运行中必须挂绕边流光')
+  assert.ok(stage.includes('data-state='), '审批 / 运行态必须靠 data-state 交给 CSS 判断')
+})
+
+test('零 dangerouslySetInnerHTML：PTY 字节流永远当纯文本渲染', () => {
+  assert.equal(/dangerouslySetInnerHTML\s*[={:]/.test(stage), false, '终端输出不允许注入 HTML')
+})
+
+test('终端输出可折叠、可清空；清空不影响已收到的工具事件', () => {
+  assert.ok(stage.includes('onClearOutput') || stage.includes('清空'), '必须能清空终端区')
+  assert.ok(stage.includes('visibleOutputLines'), '渲染必须走 visibleOutputLines（含未换行的尾巴）')
+})
