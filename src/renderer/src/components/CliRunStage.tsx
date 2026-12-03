@@ -21,6 +21,7 @@ import {
   formatExitSummary,
   phaseLabel,
   reduceCliEvent,
+  resolveDisplayedCwd,
   visibleOutputLines,
   type CliRunViewState
 } from '../lib/cliRunState'
@@ -55,8 +56,11 @@ export default function CliRunStage({
    * 运行条显示的是**真实在跑的那个目录**，不是当前会话的目录。
    * 主进程只允许一个运行：用户在运行中切会话，进程仍在原来的目录里，
    * 这时把新会话的路径显示出来就是在说谎。
+   *
+   * 规则抽在 resolveDisplayedCwd（可单测）：运行中只信 state.cwd，
+   * 为 null 就显示「目录未知」，绝不回退到会话目录。
    */
-  const effectiveCwd = state.cwd ?? cwd
+  const effectiveCwd = resolveDisplayedCwd(state.cwd, running, cwd)
   const canStart = cwd !== null && !running && !busy
 
   // 只有第一次挂载才同步主进程状态：来回切标签页时不该把本地输出清掉。

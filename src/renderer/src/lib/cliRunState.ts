@@ -128,6 +128,32 @@ export function visibleOutputLines(state: CliRunViewState): string[] {
   return state.outputTail === '' ? state.outputLines : [...state.outputLines, state.outputTail]
 }
 
+/**
+ * 运行条该显示哪个目录。**运行中只信真实运行目录。**
+ *
+ * 为什么需要这个函数：主进程只允许一个 CLI 运行，而用户可以在运行中切会话。
+ * 这时「当前会话的目录」和「进程实际在跑的目录」是两回事。若在运行态回退到
+ * 会话目录，用户会看到 B 目录而进程正在改 A 的文件——这是最难察觉的说谎，
+ * 因为界面看起来一切正常。
+ *
+ * 三条规则：
+ * 1. 运行中：返回 state.cwd；为 null 就返回 null（界面显示「目录未知」），不兜底。
+ * 2. 非运行中：返回 state.cwd ?? sessionCwd——没启动时要让用户知道会在哪跑，
+ *    上一轮跑过的目录也留着（用户需要知道上次在哪）。
+ * 3. sessionCwd 缺失时统一成 null，不传空串（空串会渲染成一条空路径）。
+ */
+export function resolveDisplayedCwd(
+  runCwd: string | null,
+  running: boolean,
+  sessionCwd: string | null
+): string | null {
+  if (running) {
+    return runCwd === '' ? null : runCwd
+  }
+  const fallback = runCwd ?? sessionCwd
+  return fallback === '' ? null : fallback
+}
+
 function capLines(lines: string[]): string[] {
   return lines.length <= CLI_OUTPUT_MAX_LINES
     ? lines
