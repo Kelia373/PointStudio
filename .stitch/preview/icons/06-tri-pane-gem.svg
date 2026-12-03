@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>PointStudio Icon F — Studio Tri-Facet (三栏折面)</title>
+  <defs>
+    <linearGradient id="f_bg" x1="512" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E222E"/>
+      <stop offset="50%" stop-color="#11141B"/>
+      <stop offset="100%" stop-color="#090B0F"/>
+    </linearGradient>
+    <radialGradient id="f_spill" cx="690" cy="360" r="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9E8CFC" stop-opacity="0.30"/>
+      <stop offset="58%" stop-color="#5DA9FF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="f_rim" x1="512" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="22%" stop-color="#FFFFFF" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#9E8CFC" stop-opacity="0.18"/>
+    </linearGradient>
+    <!-- Pane 1 (Left Rail — Deep Matte Slate) -->
+    <linearGradient id="f_p1" x1="210" y1="220" x2="360" y2="800" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3C4356"/>
+      <stop offset="100%" stop-color="#222633"/>
+    </linearGradient>
+    <!-- Pane 2 (Center Stage — Bright Satin Silver) -->
+    <linearGradient id="f_p2" x1="410" y1="210" x2="610" y2="810" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="60%" stop-color="#E4E8F3"/>
+      <stop offset="100%" stop-color="#BCC4D8"/>
+    </linearGradient>
+    <!-- Pane 3 (Right Points Board — Frosted Dark Glass) -->
+    <linearGradient id="f_p3" x1="650" y1="450" x2="800" y2="810" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#59627C"/>
+      <stop offset="100%" stop-color="#2D3344"/>
+    </linearGradient>
+    <linearGradient id="f_gem" x1="658" y1="242" x2="800" y2="384" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DDD6FE"/>
+      <stop offset="48%" stop-color="#9E8CFC"/>
+      <stop offset="100%" stop-color="#5DA9FF"/>
+    </linearGradient>
+    <filter id="f_sh" x="150" y="160" width="724" height="724" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="20" stdDeviation="22" flood-color="#040508" flood-opacity="0.62"/>
+    </filter>
+    <filter id="f_gemGlow" x="560" y="150" width="330" height="330" filterUnits="userSpaceOnUse">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="24" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="f_clip"><rect x="64" y="64" width="896" height="896" rx="204"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#f_clip)">
+    <rect x="64" y="64" width="896" height="896" rx="204" fill="url(#f_bg)"/>
+    <circle cx="690" cy="360" r="320" fill="url(#f_spill)"/>
+  </g>
+  <rect x="66" y="66" width="892" height="892" rx="202" stroke="url(#f_rim)" stroke-width="4"/>
+
+  <!-- Bauhaus Industrial 3-Pane Relief Composition -->
+  <g filter="url(#f_sh)">
+    <!-- Left Sidebar Pillar -->
+    <rect x="216" y="232" width="144" height="560" rx="44" fill="url(#f_p1)" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2.5"/>
+    <!-- Left subtle active bar -->
+    <rect x="248" y="314" width="16" height="88" rx="8" fill="#9E8CFC"/>
+
+    <!-- Center Main Stage Slab -->
+    <rect x="396" y="232" width="212" height="560" rx="48" fill="url(#f_p2)"/>
+    <rect x="398" y="234" width="208" height="556" rx="46" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="2.5"/>
+
+    <!-- Right Lower Points Card -->
+    <rect x="644" y="440" width="164" height="352" rx="46" fill="url(#f_p3)" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2.5"/>
+  </g>
+
+  <!-- Top-Right Luminous Focal Gem (Points Board Origin) -->
+  <g filter="url(#f_gemGlow)">
+    <circle cx="726" cy="316" r="82" fill="url(#f_gem)"/>
+  </g>
+  <circle cx="726" cy="316" r="80.5" stroke="#FFFFFF" stroke-opacity="0.46" stroke-width="3"/>
+  <ellipse cx="702" cy="288" rx="24" ry="14" transform="rotate(-32 702 288)" fill="#FFFFFF" fill-opacity="0.48"/>
+</svg>

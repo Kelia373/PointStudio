@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>PointStudio Icon E — Orbital Nexus (引力光轨)</title>
+  <defs>
+    <linearGradient id="e_bg" x1="512" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1B1F30"/>
+      <stop offset="52%" stop-color="#10131C"/>
+      <stop offset="100%" stop-color="#080A0F"/>
+    </linearGradient>
+    <radialGradient id="e_spill" cx="512" cy="512" r="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9E8CFC" stop-opacity="0.34"/>
+      <stop offset="52%" stop-color="#5DA9FF" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="e_rim" x1="512" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="22%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#9E8CFC" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="e_ring1" x1="210" y1="260" x2="814" y2="764" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="48%" stop-color="#9E8CFC"/>
+      <stop offset="100%" stop-color="#5DA9FF" stop-opacity="0.35"/>
+    </linearGradient>
+    <linearGradient id="e_ring2" x1="814" y1="260" x2="210" y2="764" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5DA9FF" stop-opacity="0.9"/>
+      <stop offset="55%" stop-color="#DCE2F0" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#9E8CFC" stop-opacity="0.18"/>
+    </linearGradient>
+    <radialGradient id="e_sphere" cx="476" cy="468" r="150" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="32%" stop-color="#C4B5FD"/>
+      <stop offset="72%" stop-color="#7B66E8"/>
+      <stop offset="100%" stop-color="#3C6FE0"/>
+    </radialGradient>
+    <filter id="e_glow" x="330" y="330" width="364" height="364" filterUnits="userSpaceOnUse">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="28" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="e_clip"><rect x="64" y="64" width="896" height="896" rx="204"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#e_clip)">
+    <rect x="64" y="64" width="896" height="896" rx="204" fill="url(#e_bg)"/>
+    <circle cx="512" cy="512" r="340" fill="url(#e_spill)"/>
+    <!-- Precision subtle dial ticks -->
+    <circle cx="512" cy="512" r="348" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="2" stroke-dasharray="4 18"/>
+  </g>
+  <rect x="66" y="66" width="892" height="892" rx="202" stroke="url(#e_rim)" stroke-width="4"/>
+
+  <!-- Precision Dual Tilted Orbital Rings (.lux-orbit homage) -->
+  <ellipse cx="512" cy="512" rx="316" ry="136" transform="rotate(-34 512 512)" stroke="url(#e_ring1)" stroke-width="24"/>
+  <ellipse cx="512" cy="512" rx="316" ry="136" transform="rotate(34 512 512)" stroke="url(#e_ring2)" stroke-width="18"/>
+
+  <!-- Central High-Craft Point Sphere -->
+  <g filter="url(#e_glow)">
+    <circle cx="512" cy="512" r="104" fill="url(#e_sphere)"/>
+  </g>
+  <circle cx="512" cy="512" r="102.5" stroke="#FFFFFF" stroke-opacity="0.42" stroke-width="3"/>
+
+  <!-- Two Micro Satellite Nodes on Orbits -->
+  <circle cx="764" cy="342" r="24" fill="#FFFFFF" stroke="#9E8CFC" stroke-width="6"/>
+  <circle cx="268" cy="676" r="18" fill="#5DA9FF" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="4"/>
+</svg>

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>PointStudio App Icon — Light Porcelain (Option D Final)</title>
+  <defs>
+    <!-- Crisp Porcelain Squircle Surface -->
+    <linearGradient id="bgLight" x1="512" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="62%" stop-color="#F5F6FA"/>
+      <stop offset="100%" stop-color="#E6E9F2"/>
+    </linearGradient>
+
+    <radialGradient id="coreSpillLight" cx="540" cy="430" r="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6E56CF" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#2563EB" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#2563EB" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="rimLight" x1="512" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="45%" stop-color="#0F1219" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#0F1219" stop-opacity="0.16"/>
+    </linearGradient>
+
+    <!-- Rear Slate Architectural Pillar -->
+    <linearGradient id="stemLight" x1="342" y1="510" x2="342" y2="812" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3E4658"/>
+      <stop offset="30%" stop-color="#535D73"/>
+      <stop offset="100%" stop-color="#2D3342"/>
+    </linearGradient>
+
+    <!-- Front Deep Obsidian Torus-Ring -->
+    <linearGradient id="ringLight" x1="276" y1="212" x2="740" y2="640" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2A2F3D"/>
+      <stop offset="55%" stop-color="#1C202A"/>
+      <stop offset="100%" stop-color="#12151D"/>
+    </linearGradient>
+
+    <!-- Luminous Iris -> Cobalt Core Orb (High Contrast for Porcelain) -->
+    <linearGradient id="orbLight" x1="468" y1="358" x2="612" y2="502" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A78BFA"/>
+      <stop offset="44%" stop-color="#6E56CF"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+
+    <filter id="formShadowLight" x="186" y="166" width="668" height="718" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#141824" flood-opacity="0.22"/>
+    </filter>
+
+    <filter id="orbGlowLight" x="390" y="280" width="300" height="300" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="16" result="b"/>
+      <feColorMatrix in="b" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.42 0" result="softB"/>
+      <feMerge>
+        <feMergeNode in="softB"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <clipPath id="sqClipLight">
+      <rect x="64" y="64" width="896" height="896" rx="204"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#sqClipLight)">
+    <rect x="64" y="64" width="896" height="896" rx="204" fill="url(#bgLight)"/>
+    <circle cx="540" cy="430" r="300" fill="url(#coreSpillLight)"/>
+  </g>
+  <rect x="66" y="66" width="892" height="892" rx="202" stroke="url(#rimLight)" stroke-width="4"/>
+
+  <g filter="url(#formShadowLight)">
+    <rect x="276" y="424" width="132" height="384" rx="66" fill="url(#stemLight)"/>
+    <path fill-rule="evenodd" clip-rule="evenodd"
+      d="M540 212C660.4 212 758 309.6 758 430C758 550.4 660.4 648 540 648H342C305.5 648 276 618.5 276 582V430C276 309.6 373.6 212 494 212H540ZM540 318C478.1 318 428 368.1 428 430C428 491.9 478.1 542 540 542C601.9 542 652 491.9 652 430C652 368.1 601.9 318 540 318Z"
+      fill="url(#ringLight)"/>
+    <path fill-rule="evenodd" clip-rule="evenodd"
+      d="M540 214C659.3 214 756 310.7 756 430C756 549.3 659.3 646 540 646H342C306.7 646 278 617.3 278 582V430C278 310.7 374.7 214 494 214H540ZM540 316C477 316 426 367 426 430C426 493 477 544 540 544C603 544 654 493 654 430C654 367 603 316 540 316Z"
+      stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="2.5"/>
+  </g>
+
+  <g filter="url(#orbGlowLight)">
+    <circle cx="540" cy="430" r="72" fill="url(#orbLight)"/>
+  </g>
+  <circle cx="540" cy="430" r="70.5" stroke="#FFFFFF" stroke-opacity="0.42" stroke-width="3"/>
+  <ellipse cx="518" cy="404" rx="22" ry="13" transform="rotate(-32 518 404)" fill="#FFFFFF" fill-opacity="0.48"/>
+</svg>
