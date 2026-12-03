@@ -145,9 +145,19 @@ export type CliViewEvent =
   | CliRunEventDto
   | { type: 'error'; code: string }
   | { type: 'stop-failed'; code: string }
-  | { type: 'started'; pid: number; cwd: string; hooksConnected: boolean }
+  /** cwd 为 null 表示「不知道在哪个目录」——不要用空串冒充，那会渲染成一条空路径。 */
+  | { type: 'started'; pid: number; cwd: string | null; hooksConnected: boolean }
   | { type: 'stopping' }
   | { type: 'disposed'; text: string; disposal: CliPromptDisposalDto }
+
+/** 归一化目录：空串与纯空白都算「不知道」，统一成 null。 */
+function normalizeCwd(value: string | null | undefined): string | null {
+  if (typeof value !== 'string') {
+    return null
+  }
+  const trimmed = value.trim()
+  return trimmed === '' ? null : trimmed
+}
 
 let eventSeq = 0
 
@@ -168,7 +178,7 @@ export function reduceCliEvent(
       return {
         ...state,
         phase: 'running',
-        cwd: event.cwd,
+        cwd: normalizeCwd(event.cwd),
         pid: event.pid,
         hooksConnected: event.hooksConnected,
         outputLines: [],
@@ -200,7 +210,7 @@ export function reduceCliEvent(
       // 挂载时同步来的 started 只能用当前会话路径占位。空串 / 空白不算数，
       // 覆盖过去会让运行条变成一片空白。
       const hookCwd = event.event.cwd
-      const realCwd = typeof hookCwd === 'string' && hookCwd.trim() !== '' ? hookCwd : state.cwd
+      const realCwd = normalizeCwd(hookCwd) ?? state.cwd
       return {
         ...state,
         // 收到 hook 事件才算接通：服务起来但从没收到事件，界面不该显示绿色。

@@ -61,9 +61,6 @@ export default function CliRunStage({
 
   // 只有第一次挂载才同步主进程状态：来回切标签页时不该把本地输出清掉。
   const syncedRef = useRef(false)
-  /** effect 里要读最新 cwd，但不能因为 cwd 变化重新订阅（会打断在跑的运行）。 */
-  const cwdRef = useRef(cwd)
-  cwdRef.current = cwd
 
   /** 统一入口：所有状态变化都过这里，保证 reducer 是唯一真相。 */
   const dispatch = useCallback((event: Parameters<typeof reduceCliEvent>[1]) => {
@@ -125,9 +122,10 @@ export default function CliRunStage({
             dispatch({
               type: 'started',
               pid: status.pid,
-              // 主进程没有告诉我们它在哪个目录；用当前会话的路径只是占位，
-              // 真正的目录等第一条 hook 事件的 cwd 到来时才准。
-              cwd: cwdRef.current ?? '',
+              // 主进程的 status 不返回运行目录：如实传 null（渲染成「目录未知」），
+              // 不要拿当前会话路径冒充，也不要传空串——空串会渲染成一条空路径。
+              // 真实目录以首条 hook 事件的 cwd 为准。
+              cwd: null,
               hooksConnected: status.hooksConnected
             })
           } else if (status.hooksConnected) {
