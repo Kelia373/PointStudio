@@ -13,20 +13,25 @@ import { readFileSync } from 'node:fs'
 const chat = readFileSync(new URL('../ChatPanel.tsx', import.meta.url), 'utf8')
 const brand = readFileSync(new URL('../BrandLogo.tsx', import.meta.url), 'utf8')
 const stage = readFileSync(new URL('../CliRunStage.tsx', import.meta.url), 'utf8')
+const topbar = readFileSync(new URL('../WorkbenchTopbar.tsx', import.meta.url), 'utf8')
 
 test('品牌位使用新 P· 图标资产，并随明暗切换深浅两版', () => {
-  // 资产选择收在 BrandLogo 里（同一处真相），主壳只负责把主题传下去。
+  // 资产选择收在 BrandLogo 里（同一处真相）；顶栏只负责把主题传下去。
   assert.ok(brand.includes('assets/brand/brand-icon'), '品牌位必须引用迁入的 P· 资产')
   assert.ok(
     /brand-icon-light/.test(brand) && /theme === 'light'/.test(brand),
     '浅色必须换用 brand-icon-light（否则浅底上一个黑瓦片）'
   )
-  assert.match(chat, /<BrandLogo[^>]*theme=\{theme\}/, '主壳必须把当前主题传给品牌位')
+  // 换壳后品牌位搬进 42px 顶栏：主语从 ChatPanel 变成 WorkbenchTopbar
+  assert.match(topbar, /theme=\{appearance\.theme\}/, '顶栏必须把当前主题传给品牌位')
 })
 
 test('明暗切换走 toggleThemeWithReveal 并传点击坐标', () => {
+  // 状态归主壳（ChatPanel 持有 appearance），顶栏只上报点击坐标
   assert.ok(chat.includes('toggleThemeWithReveal'), '切换必须走带扩散的封装')
-  assert.ok(/clientX/.test(chat) && /clientY/.test(chat), '必须把点击坐标传进去（扩散圆心）')
+  assert.ok(chat.includes('switchTheme'), '主壳必须把换肤收敛成一个入口')
+  assert.match(topbar, /clientX/, '顶栏必须把点击 x 坐标交给主壳（扩散圆心）')
+  assert.match(topbar, /clientY/, '顶栏必须把点击 y 坐标交给主壳（扩散圆心）')
   assert.equal(
     /onClick=\{\(\) => setTheme\(/.test(chat),
     false,
@@ -35,17 +40,19 @@ test('明暗切换走 toggleThemeWithReveal 并传点击坐标', () => {
 })
 
 test('色盘 / 光效快切只在 DEV 可见，正式构建不渲染', () => {
-  assert.ok(chat.includes('import.meta.env.DEV'), '调试快切必须守在 import.meta.env.DEV 后面')
-  const devAt = chat.indexOf('import.meta.env.DEV')
-  const switcherAt = chat.indexOf('appearance-debug')
+  // 快切随顶栏搬走；守卫必须在同一组件内
+  assert.ok(topbar.includes('import.meta.env.DEV'), '调试快切必须守在 import.meta.env.DEV 后面')
+  const devAt = topbar.indexOf('import.meta.env.DEV')
+  const switcherAt = topbar.indexOf('appearance-debug')
   assert.ok(switcherAt > devAt, '快切节点的位置必须在 DEV 判断之内')
 })
 
-test('中栏顶部提供「对话 / Command Code CLI」并列模式切换', () => {
-  // 类名收成 stage-tabs（tablist 语义），CSS 里对应 .stage-tabs
-  assert.ok(chat.includes('stage-tabs'), '必须有并列模式切换')
-  assert.ok(chat.includes('Command Code CLI'), '标签文案要写明是哪条引擎')
-  assert.ok(chat.includes("'cli'") && chat.includes("'chat'"), '模式是两个互斥值')
+test('42px 顶栏中段提供「对话 / Command Code CLI」并列模式切换', () => {
+  // 引擎切换上移到顶栏中段（Design §6 top chrome），沿用 stage-tabs 语义
+  assert.ok(topbar.includes('stage-tabs'), '必须有并列模式切换')
+  assert.ok(topbar.includes('Command Code CLI'), '标签文案要写明是哪条引擎')
+  assert.ok(topbar.includes("'cli'") && topbar.includes("'chat'"), '模式是两个互斥值')
+  assert.ok(chat.includes('stageMode'), '模式状态归主壳持有，顶栏只上报')
 })
 
 test('模式切换不重建两边状态：CLI 面板与聊天流同时保留在树上', () => {
@@ -85,9 +92,9 @@ test('外观状态在首帧之后仍与 DOM 同步（首帧由 main.tsx 投影�
   assert.ok(chat.includes('applyAppearance') || chat.includes('saveAppearance'), '外观变更必须落盘并重新投影')
 })
 
-test('调色盘标签页有可读的 aria 状态（键盘与读屏都靠它）', () => {
-  assert.ok(/role="tablist"/.test(chat), '模式切换是 tablist 语义')
-  assert.ok(/aria-selected=/.test(chat), 'tab 必须暴露选中态')
+test('引擎切换有可读的 aria 状态（键盘与读屏都靠它）', () => {
+  assert.ok(/role="tablist"/.test(topbar), '引擎切换必须暴露 tablist 语义（顶栏中段）')
+  assert.ok(/aria-selected=/.test(topbar), 'tab 必须暴露选中态')
 })
 
 test('BrandLogo 支持按明暗取资产（不把路径散在组件里）', () => {
