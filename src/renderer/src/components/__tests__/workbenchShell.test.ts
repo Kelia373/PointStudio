@@ -1,19 +1,20 @@
-// 工作台主壳接线红线（F1）。
+// 工作台主壳接线红线。
 //
 // 这一层的失败模式都是「看起来在，其实没接上」：
 // 1. 换了品牌图标却没跟着明暗切 → 浅色下是一块黑瓦片；
 // 2. 明暗切换还在直接 setTheme → 设计稿里的圆形扩散永远不会出现；
-// 3. DEV 快切泄漏到正式构建 → 用户顶栏多出一排调试按钮；
-// 4. 「对话 / CLI」切换把两边的状态一起重建 → 切回来聊天记录被清掉、
-//    CLI 输出没了（CLI 进程还在跑，界面却像刚打开）。
+// 3. 顶栏 CLI 入口删了、主壳却还挂着 CliRunStage → 一块永远不显示的舞台层，
+//    同时 stageMode 状态没人再读，属于剥一半的残留；
+// 4. 主副画布开关搬到画布顶部后，右栏折叠就再也找不回来。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const chat = readFileSync(new URL('../ChatPanel.tsx', import.meta.url), 'utf8')
 const brand = readFileSync(new URL('../BrandLogo.tsx', import.meta.url), 'utf8')
-const stage = readFileSync(new URL('../CliRunStage.tsx', import.meta.url), 'utf8')
 const topbar = readFileSync(new URL('../WorkbenchTopbar.tsx', import.meta.url), 'utf8')
+const css = readFileSync(new URL('../../styles/app.css', import.meta.url), 'utf8')
+const tokens = readFileSync(new URL('../../styles/tokens.css', import.meta.url), 'utf8')
 
 test('品牌位使用新 P· 图标资产，并随明暗切换深浅两版', () => {
   // 资产选择收在 BrandLogo 里（同一处真相）；顶栏只负责把主题传下去。
@@ -39,62 +40,53 @@ test('明暗切换走 toggleThemeWithReveal 并传点击坐标', () => {
   )
 })
 
-test('色盘 / 光效快切只在 DEV 可见，正式构建不渲染', () => {
-  // 快切随顶栏搬走；守卫必须在同一组件内
-  assert.ok(topbar.includes('import.meta.env.DEV'), '调试快切必须守在 import.meta.env.DEV 后面')
-  const devAt = topbar.indexOf('import.meta.env.DEV')
-  const switcherAt = topbar.indexOf('appearance-debug')
-  assert.ok(switcherAt > devAt, '快切节点的位置必须在 DEV 判断之内')
-})
-
-test('42px 顶栏中段提供「对话 / Command Code CLI」并列模式切换', () => {
-  // 引擎切换上移到顶栏中段（Design §6 top chrome），沿用 stage-tabs 语义
-  assert.ok(topbar.includes('stage-tabs'), '必须有并列模式切换')
-  assert.ok(topbar.includes('Command Code CLI'), '标签文案要写明是哪条引擎')
-  assert.ok(topbar.includes("'cli'") && topbar.includes("'chat'"), '模式是两个互斥值')
-  assert.ok(chat.includes('stageMode'), '模式状态归主壳持有，顶栏只上报')
-})
-
-test('模式切换不重建两边状态：CLI 面板与聊天流同时保留在树上', () => {
-  // 用 display 隐藏而不是条件卸载：卸载会清掉本地状态与订阅
+test('顶栏 CLI 入口与 stageMode 已整体剥离，主壳不再挂 CliRunStage', () => {
+  // 顶栏没有引擎切换
+  assert.equal(topbar.includes('stage-tabs'), false, '顶栏不再有「对话 / CLI」切换')
+  assert.equal(topbar.includes('Command Code CLI'), false, '顶栏不再显示 CLI 名称')
+  // 主壳也不再持有模式状态与 CLI 舞台
+  for (const gone of ['stageMode', 'StageMode', 'onStageModeChange', '<CliRunStage']) {
+    assert.equal(chat.includes(gone), false, `主壳不该再有「${gone}」：CLI 已从顶栏与主壳剥离`)
+  }
+  // 仓内文件与它的独立单测必须保留（后续终端集成要复用）
   assert.ok(
-    /hidden=\{|data-mode=|aria-hidden=/.test(chat),
-    '切换必须靠隐藏而不是卸载（卸载会丢 CLI 输出与工具事件）'
-  )
-  assert.ok(chat.includes('CliRunStage'), '主壳必须挂载 CLI 面板')
-})
-
-test('CLI 面板拿到当前会话 Primary 工作区的绝对路径作为 cwd', () => {
-  assert.ok(chat.includes('rootPath'), 'cwd 必须取工作区挂载的绝对路径')
-  assert.ok(
-    /cwd=\{[^}]*rootPath/.test(chat) || chat.includes('cwd={cliCwd}'),
-    'cwd 必须由 Primary 工作区解析而来'
+    readFileSync(new URL('../CliRunStage.tsx', import.meta.url), 'utf8').includes('cli.start'),
+    'CliRunStage.tsx 本身必须留在仓内，不能随 UI 剥离一起删'
   )
 })
 
-test('切换模式时保留 CLI 组件的挂载（不能被 key 或条件重建）', () => {
+test('主画布不再是「隐藏 / 显示双舞台」，直接渲染对话画布', () => {
+  // 剥离后不该再靠 hidden 切换两层舞台
   assert.equal(
-    /<CliRunStage[^>]*key=\{/.test(chat),
+    /className="stage stage--cli"/.test(chat),
     false,
-    'CliRunStage 不能带 key：模式切换会重建组件、丢掉运行态'
+    'CLI 舞台层必须从主画布移除'
   )
+  assert.equal(
+    /stageMode !== 'chat'/.test(chat),
+    false,
+    '不再有按模式隐藏对话舞台的逻辑'
+  )
+  assert.match(chat, /className="stage stage--chat"/, '主画布直接渲染对话舞台')
 })
 
-test('CLI 面板复用了既有挂载工作区动作', () => {
-  assert.ok(stage.includes('onMountWorkspace'), '缺工作区引导需要回调')
-  assert.ok(
-    /onMountWorkspace=\{/.test(chat),
-    '主壳必须把挂载动作传进去（复用既有实现，不新写一套）'
-  )
+test('主画布顶部有画布条：主副画布开关 + 标注 + 右栏重新展开', () => {
+  assert.match(chat, /className="canvas-bar"/, '主画布必须有顶部轻量画布条')
+  assert.match(chat, /data-annot-skip/, '标注开关在标注模式下必须能点到')
+  assert.match(chat, /aria-pressed=\{split\.enabled\}/, '主副画布开关必须暴露按下态')
+  assert.match(chat, /'开启副画布'|'关闭副画布'/, '开关的提示语必须是「开启/关闭副画布」')
+  assert.match(chat, /inspCollapsed \?/, '右栏折叠时才显示重新展开按钮')
+  assert.match(chat, /setInspCollapsed\(false\)/, '重新展开按钮必须真的把右栏放出来')
+  // 两条画布工具条必须等高，否则两张画布的顶部不齐
+  const canvasBar = /\.canvas-bar \{[^}]*\}/.exec(css)?.[0] ?? ''
+  assert.match(canvasBar, /height:\s*var\(--canvas-bar-h\)/, '画布条高度必须取 token')
+  const secondaryBar = /\.secondary__bar \{[^}]*\}/.exec(css)?.[0] ?? ''
+  assert.match(secondaryBar, /height:\s*var\(--canvas-bar-h\)/, '副画布工具条必须共用同一 token')
+  assert.match(tokens, /--canvas-bar-h:\s*34px/, 'token 里必须有 --canvas-bar-h')
 })
 
 test('外观状态在首帧之后仍与 DOM 同步（首帧由 main.tsx 投影）', () => {
   assert.ok(chat.includes('applyAppearance') || chat.includes('saveAppearance'), '外观变更必须落盘并重新投影')
-})
-
-test('引擎切换有可读的 aria 状态（键盘与读屏都靠它）', () => {
-  assert.ok(/role="tablist"/.test(topbar), '引擎切换必须暴露 tablist 语义（顶栏中段）')
-  assert.ok(/aria-selected=/.test(topbar), 'tab 必须暴露选中态')
 })
 
 test('BrandLogo 支持按明暗取资产（不把路径散在组件里）', () => {

@@ -1,9 +1,12 @@
-// 全屏 Points Board 架构树（Design §6「Fullscreen Points Board Mode」）。
+// Points Board 架构树（画布内嵌视图）。
 //
-// 覆盖中+右栏，把大纲摊成水平树：主干在左，支脉在右，中间是曲线连接。
-// 覆盖层只读：本轮没有 points:* 持久化通道，节点全部来自 pointsBoardView
+// 它不再是一个盖住中+右栏的全屏 dialog，而是**占用一张画布**：
+// 单画布时占主画布，已开副画布时占副画布。因此这里不处理遮罩与焦点囚笼，
+// 只负责把大纲摊成水平树：主干在左，支脉在右，中间是曲线连接。
+//
+// 数据只读：本轮没有 points:* 持久化通道，节点全部来自 pointsBoardView
 // 的本地派生。界面上必须显式标注这一点（board.notice），不能让人以为已落盘。
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import type { FlatRow, PointTreeNodeDto, PointsBoardView } from '../lib/pointsBoardView'
 import Icon from './Icon'
@@ -20,6 +23,7 @@ export interface PointsBoardFullscreenProps {
   rows: FlatRow[]
   selectedId: string | null
   onSelect: (id: string) => void
+  /** 「收起」：退出这张画布上的架构树，回到对话主画布。 */
   onClose: () => void
 }
 
@@ -37,31 +41,20 @@ export default function PointsBoardFullscreen({
   const [zoom, setZoom] = useState(1)
   const selected = rows.find((row) => row.node.id === selectedId)?.node ?? null
 
-  // Esc 关闭：全屏覆盖层不给键盘出口是最常见的可用性事故
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   // 只看主干与第一层支脉画两列；更深的层级在大纲里看
   const root = rows.find((row) => row.depth === 0)?.node ?? null
   const branches = rows.filter((row) => row.depth === 1).map((row) => row.node)
 
   return (
-    <div className="fs-board" role="dialog" aria-modal="true" aria-label="Points Board 全屏架构树">
+    <div className="fs-board" aria-label="Points Board 架构树">
       <div className="fs-board-bar">
         <div className="fs-board-title">
-          <span className="fs-board-kind">Points Board · 全屏架构树</span>
+          <span className="fs-board-kind">Points Board · 架构树</span>
           <span className="ro-badge">{board.notice}</span>
         </div>
         <button className="tb-pill-btn" type="button" onClick={onClose}>
-          <Icon name="maximize-2" size={12} />
-          返回三栏工作台
+          <Icon name="chevron-left" size={12} />
+          收起
         </button>
       </div>
 

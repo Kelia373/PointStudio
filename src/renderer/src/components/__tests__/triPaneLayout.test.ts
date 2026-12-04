@@ -5,7 +5,8 @@
 // 1. 三栏容器叫 .workspace，与旧「工作区管理抽屉」的 .workspace 撞名。
 //    抽屉那组规则（flex-direction: column）写在后文，直接把横向三栏压成竖排——
 //    右栏掉到左栏下面、输入栏悬空在页面中间。
-// 2. 「对话 / CLI」切换在顶栏与中栏各渲染一次，用户看到两组同样的按钮。
+// 2. 「对话 / CLI」切换曾在顶栏与中栏各渲染一次，用户看到两组同样的按钮；
+//    这次连同 stageMode 一起剥离，全仓不该再有渲染点。
 // 3. Appbar 语义的插件插槽必须继续有归属（P1 复验时的教训）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -72,7 +73,9 @@ test('三栏主容器不得被后续 flex-direction: column 规则覆盖', () =>
   )
 })
 
-test('stage-tabs（对话 / CLI 切换）全仓只允许 1 处渲染点', () => {
+test('stage-tabs（对话 / CLI 切换）全仓已无渲染点', () => {
+  // 顶栏中段的引擎切换连同 stageMode / CliRunStage 一起剥离：
+  // 中栏直接渲染对话画布，全仓不该再有第二处、也不该残留第一处。
   const files = readdirSync(COMPONENTS_DIR).filter((name) => name.endsWith('.tsx'))
   const hits: string[] = []
   for (const file of files) {
@@ -83,12 +86,14 @@ test('stage-tabs（对话 / CLI 切换）全仓只允许 1 处渲染点', () => 
       hits.push(`${file} ×${count}`)
     }
   }
-  assert.equal(
-    hits.length,
-    1,
-    `stage-tabs 必须有且只有一处渲染点（当前：${hits.join(', ') || '无'}）——顶栏与中栏各渲染一次会让用户看到两组同样的切换按钮`
-  )
-  assert.ok(hits[0]!.startsWith('WorkbenchTopbar.tsx'), '唯一一处应留在顶栏（42px 顶栏中段）')
+  assert.deepEqual(hits, [], `stage-tabs 已整体剥离，不该再有渲染点（当前：${hits.join(', ')}）`)
+})
+
+test('顶栏中段改成会话页签，且不再有顶部重叠的引擎切换', () => {
+  const topbar = readFileSync(new URL('../WorkbenchTopbar.tsx', import.meta.url), 'utf8')
+  assert.match(topbar, /role="tablist"/, '中段必须是页签栏的 tablist')
+  assert.match(topbar, /className="tb-tabs"/, '页签容器必须是 .tb-tabs')
+  assert.equal(topbar.includes('stage-tabs'), false, '引擎切换必须已从顶栏移除')
 })
 
 test('抽屉面板仍是纵向布局（改名不能顺手破坏它）', () => {

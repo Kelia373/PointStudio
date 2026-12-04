@@ -9,18 +9,21 @@ import type { AgentWorkerRunDto, ConversationDto, HandoffEnvelopeDto, MessageDto
 import { downloadText, exportFileName } from '../lib/exportFile'
 import { renderMarkdown } from '../lib/markdownLite'
 import { buildMissionChains } from '../lib/missionTrace'
+import type { FlatRow, PointsBoardView } from '../lib/pointsBoardView'
 import type { UiMessage } from '../lib/chatState'
 import type { SecondaryPaneKind, SplitPaneState } from '../lib/splitView'
 import { PluginErrorBoundary } from '../runtime/guard'
 import { registry } from '../runtime/registry'
 import { useRegistryVersion } from '../runtime/SlotRenderer'
 import Icon from './Icon'
+import PointsBoardFullscreen from './PointsBoardFullscreen'
 
 const KIND_LABEL: Record<SecondaryPaneKind, string> = {
   session: '会话',
   page: '功能页',
   markdown: 'Markdown',
-  trace: '任务链'
+  trace: '任务链',
+  points: 'Points Board'
 }
 
 const MISSION_STATUS_LABEL: Record<string, string> = {
@@ -50,6 +53,11 @@ export interface SecondaryPaneProps {
   onInsertToComposer: (text: string) => void
   /** 功能页里的跳转仍然作用在主舞台。 */
   onNavigate: (pageId: string) => void
+  /** 副画布要渲染 Points Board 时的视图模型（只在 kind === 'points' 时用到）。 */
+  board?: PointsBoardView | null
+  boardRows?: FlatRow[]
+  boardSelectedId?: string | null
+  onBoardSelect?: (id: string) => void
 }
 
 export default function SecondaryPane({
@@ -62,7 +70,11 @@ export default function SecondaryPane({
   onChange,
   onClose,
   onInsertToComposer,
-  onNavigate
+  onNavigate,
+  board = null,
+  boardRows = [],
+  boardSelectedId = null,
+  onBoardSelect = () => undefined
 }: SecondaryPaneProps) {
   const [sessionMessages, setSessionMessages] = useState<MessageDto[]>([])
   const [loading, setLoading] = useState(false)
@@ -195,14 +207,14 @@ export default function SecondaryPane({
           className="secondary__icon"
           type="button"
           onClick={onClose}
-          title="关闭分屏"
-          aria-label="关闭分屏"
+          title="关闭副画布"
+          aria-label="关闭副画布"
         >
           <Icon name="x" size={13} />
         </button>
       </div>
 
-      <div className="secondary__body">
+      <div className={`secondary__body${state.kind === 'points' ? ' secondary__body--flush' : ''}`}>
         {state.kind === 'session' ? (
           secondarySession === null ? (
             <p className="secondary__empty">
@@ -267,6 +279,20 @@ export default function SecondaryPane({
             </PluginErrorBoundary>
           ) : (
             <p className="secondary__empty">这个功能页已经不在注册表里了。</p>
+          )
+        ) : null}
+
+        {state.kind === 'points' ? (
+          board === null ? (
+            <p className="secondary__empty">架构树还没准备好：先选一条会话或跑一次计划。</p>
+          ) : (
+            <PointsBoardFullscreen
+              board={board}
+              rows={boardRows}
+              selectedId={boardSelectedId}
+              onSelect={onBoardSelect}
+              onClose={onClose}
+            />
           )
         ) : null}
 

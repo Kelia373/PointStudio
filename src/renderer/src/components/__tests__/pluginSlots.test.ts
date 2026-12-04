@@ -70,17 +70,42 @@ test('会话数是用户可见的：左栏底部有对应文本节点', () => {
   )
 })
 
-test('顶栏导出按钮真实绑定 onClick，不是只传了个 prop 名', () => {
-  assert.match(
-    topbar,
-    /onClick=\{onExportConversation\}/,
-    '导出按钮必须直接绑定 onClick={onExportConversation}'
+test('顶栏不再有导出按钮：导出已按契约迁进右栏「设置」', () => {
+  // 契约变更（顶栏极简化）：导出从顶栏搬进 RightContextPanel 的「设置」分段。
+  // 原断言要求顶栏里存在 onClick={onExportConversation}，那条断言随契约失效——
+  // 现在要求导出在右栏有真实调用点，且主壳仍把同一个动作传下去。
+  const rightPanel = readFileSync(new URL('../RightContextPanel.tsx', import.meta.url), 'utf8')
+  assert.equal(
+    /onClick=\{onExportConversation\}/.test(topbar),
+    false,
+    '顶栏右段肉眼只保留换肤按钮，不该再有导出入口'
   )
-  assert.match(chat, /onExportConversation=\{[^}]*exportConversation/, '主壳必须把导出动作传下去')
+  assert.match(
+    rightPanel,
+    /onClick=\{onExportConversation\}/,
+    '右栏「设置」必须直接绑定 onClick={onExportConversation}'
+  )
+  assert.match(
+    chat,
+    /onExportConversation:\s*\(\)\s*=>\s*void exportConversation\(\)/,
+    '主壳必须把导出动作传给右栏（Overridable props 形式）'
+  )
 })
 
-test('centerExtras 真实渲染在顶栏 DOM 里', () => {
+test('顶栏中段是页签栏，公开插槽不与页签挤在同一个容器里', () => {
+  const centerBlock = /<div className="tb-center">[\s\S]*?<div className="tb-right">/.exec(topbar)?.[0] ?? ''
+  assert.ok(centerBlock.includes('className="tb-tabs"'), '中段必须是会话页签栏')
+  assert.equal(
+    /<Slot\s+name="appbar\./.test(centerBlock),
+    false,
+    '公开插槽不能塞进页签容器：页签会横向滚动，插槽会被一起卷走'
+  )
+})
+
+test('centerExtras（topbar.right）真实渲染在顶栏 DOM 里，且默认零占位', () => {
   assert.match(topbar, /\{centerExtras\}/, 'centerExtras 必须作为 JSX 表达式渲染')
+  // 顶栏极简化不等于砍扩展点：它仍要有真实渲染位，只是没有默认内容
+  assert.match(chat, /name="topbar\.right"/, '主壳必须仍然渲染 topbar.right 插槽')
 })
 
 test('AppearanceSettings 的 density 选项真实触发 onChange（不是只画了按钮）', () => {
