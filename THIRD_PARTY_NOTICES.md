@@ -110,10 +110,47 @@ SOFTWARE.
 
 ---
 
-## Microsoft Fluent Emoji
+## boring-avatars
 
-- 用途：`src/renderer/src/assets/avatars/fluent-3d/*.webp`
-  （从上游 3D PNG 精选 26 张，等比缩放至 128×128 并转 WebP，图形本身未改动）
+- 用途：Agent 头像（`src/renderer/src/components/AgentAvatar.tsx`）。本地由
+  `boring-avatars` 的 React 组件渲染内联 `<svg>`，**不请求** `source.boringavatars.com`
+  等在线接口；调色盘定义在 `src/renderer/src/lib/agentAvatar.ts`。
+- 上游：https://github.com/boringdesigners/boring-avatars
+- 版本：2.0.4（运行时依赖，零传递依赖）
+- 许可：MIT
+
+```text
+MIT License
+
+Copyright (c) 2021 boringdesigners
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+---
+
+## Microsoft Fluent Emoji（已停用）
+
+- 历史用途：`src/renderer/src/assets/avatars/fluent-3d/*.webp`（26 张 128×128 WebP）
+- 现状：Agent 头像已改为 boring-avatars 本地矢量生成，这批静态图与目录均已删除。
+  旧库里的 Fluent key（`triangular-ruler` / `fox` …）现在只作为确定性种子读取，
+  不再加载任何 Fluent 素材，因此不再随应用分发。
 - 上游：https://github.com/microsoft/fluentui-emoji
 - 许可：MIT
 
