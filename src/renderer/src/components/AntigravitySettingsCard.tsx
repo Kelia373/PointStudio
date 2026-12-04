@@ -209,6 +209,9 @@ export default function AntigravitySettingsCard() {
       setMessage('先新建或选中一个账号')
       return
     }
+    // 只有真的输入了新 Key 才传 apiKey；留空表示「保留已存的 Key」。
+    // 传空串会被服务层当成「显式清空」，把用户已保存的 Key 静默删掉。
+    const keyDraft = apiKeyDraft.trim()
     void run(
       'save-config',
       () =>
@@ -217,7 +220,7 @@ export default function AntigravitySettingsCard() {
           authMethod,
           gcpProject: authMethod === 'oauth-business' ? gcpProject : null,
           gcpLocation: authMethod === 'oauth-business' ? gcpLocation : null,
-          apiKey: authMethod === 'gemini-api-key' ? apiKeyDraft : null
+          ...(authMethod === 'gemini-api-key' && keyDraft !== '' ? { apiKey: keyDraft } : {})
         }),
       () => {
         setApiKeyDraft('')
@@ -230,6 +233,7 @@ export default function AntigravitySettingsCard() {
     if (!active) {
       return
     }
+    // 这个按钮是**唯一**显式清空 Key 的入口：传空串是故意的。
     void run(
       'clear-key',
       () =>
@@ -305,15 +309,12 @@ export default function AntigravitySettingsCard() {
     if (!flow?.authUrl) {
       return
     }
-    // 重新打开浏览器需要主进程再调一次 openExternal；没有专用通道时，
-    // 复制链接仍然可用——所以这里只提示，不假装能开。
-    void window.pointstudio.clipboard.writeText(flow.authUrl).then((ok) => {
-      setMessage(
-        ok
-          ? '浏览器没有打开？链接已复制，粘贴到浏览器即可'
-          : '浏览器没有打开，请手动复制下面的链接'
-      )
-    })
+    // 真的走主进程 openExternal：之前只复制剪贴板，是个假按钮。
+    void run(
+      'reopen',
+      () => window.pointstudio.antigravity.reopenAuthUrl(),
+      (next) => setFlow(next)
+    )
   }
 
   const runtime = status?.runtime ?? null

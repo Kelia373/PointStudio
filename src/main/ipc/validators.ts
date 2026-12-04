@@ -8,6 +8,8 @@
 import type {
   AgentPermissionMode,
   AgentRunRequest,
+  AntigravityAuthConfigRequest,
+  AntigravityAuthMethod,
   ChatSendRequest,
   CreateConversationRequest,
   ProviderSettingsDraftRequest,
@@ -351,4 +353,98 @@ const USAGE_RANGES: readonly UsageRangeDto[] = ['today', '7d', '30d', 'all']
 
 export function isUsageRange(value: unknown): value is UsageRangeDto {
   return typeof value === 'string' && (USAGE_RANGES as readonly string[]).includes(value)
+}
+
+// ---------------------------------------------------------------- 反重力（Antigravity）
+
+/** Profile id 会被拼进目录名与文件名：只允许安全字符。 */
+const ANTIGRAVITY_PROFILE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+
+export function isAntigravityProfileId(value: unknown): value is string {
+  return typeof value === 'string' && ANTIGRAVITY_PROFILE_ID.test(value)
+}
+
+const ANTIGRAVITY_AUTH_METHODS: readonly AntigravityAuthMethod[] = [
+  'oauth-personal',
+  'oauth-business',
+  'gemini-api-key',
+  'agent-platform'
+]
+
+/**
+ * 读一个「可选字符串」字段。三态必须分开：
+ *   未传（键不存在）→ `{ ok: true, value: undefined }`：合法省略，保留原值
+ *   显式 null       → `{ ok: true, value: null }`：显式清空
+ *   其它类型 / 超长  → `{ ok: false }`：真正的走私，整单拒绝
+ *
+ * 把「未传」也当错误（PR #33 的 P0）会让渲染层只传两三个字段时整单 100% 失败。
+ */
+function readOptionalString(
+  record: Record<string, unknown>,
+  key: string
+): { ok: true; value: string | null | undefined } | { ok: false } {
+  if (!(key in record)) {
+    return { ok: true, value: undefined }
+  }
+  const raw = record[key]
+  if (raw === undefined || raw === null) {
+    return { ok: true, value: null }
+  }
+  if (typeof raw !== 'string' || raw.length > 4096) {
+    return { ok: false }
+  }
+  return { ok: true, value: raw }
+}
+
+export function isAntigravityAuthConfigRequest(
+  value: unknown
+): value is AntigravityAuthConfigRequest {
+  if (!isObject(value)) {
+    return false
+  }
+  if (!isAntigravityProfileId(value.profileId)) {
+    return false
+  }
+  if (
+    typeof value.authMethod !== 'string' ||
+    !ANTIGRAVITY_AUTH_METHODS.includes(value.authMethod as AntigravityAuthMethod)
+  ) {
+    return false
+  }
+  const record = value as unknown as Record<string, unknown>
+  for (const key of ['gcpProject', 'gcpLocation', 'apiKey', 'label']) {
+    if (!readOptionalString(record, key).ok) {
+      return false
+    }
+  }
+  return true
+}
+
+/**
+ * 把已校验的请求归一成 DTO。
+ *
+ * 与校验分开是因为「省略」与「null」在类型上都可空，但语义不同，
+ * 调用方需要拿到 `undefined` 才能判断「保留原值」。
+ */
+export function toAntigravityAuthConfig(value: unknown): AntigravityAuthConfigRequest | null {
+  if (!isAntigravityAuthConfigRequest(value)) {
+    return null
+  }
+  // 已经过 `isAntigravityAuthConfigRequest`：这里只需要按键名读数，不走类型系统。
+  const record = value as unknown as Record<string, unknown>
+  const gcpProject = readOptionalString(record, 'gcpProject')
+  const gcpLocation = readOptionalString(record, 'gcpLocation')
+  const apiKey = readOptionalString(record, 'apiKey')
+  const label = readOptionalString(record, 'label')
+  if (!gcpProject.ok || !gcpLocation.ok || !apiKey.ok || !label.ok) {
+    return null
+  }
+  return {
+    profileId: record['profileId'] as string,
+    authMethod: record['authMethod'] as AntigravityAuthMethod,
+    gcpProject: gcpProject.value,
+    gcpLocation: gcpLocation.value,
+    apiKey: apiKey.value,
+    label: label.value
+  }
 }

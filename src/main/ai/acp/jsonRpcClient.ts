@@ -166,19 +166,22 @@ export class AcpJsonRpcClient {
   }
 
   /** 发一个请求并等它的响应。超时 / 退出都会 reject（带稳定 code）。 */
-  request(method: string, params: unknown): Promise<unknown> {
+  request(method: string, params: unknown, timeoutMs?: number): Promise<unknown> {
     if (this.closed) {
       return Promise.reject(this.exitError ?? new AcpClientError(ACP_ERROR_CODES.exited, 'ACP 进程已退出'))
     }
     const id = this.nextId
     this.nextId += 1
+    // 按次超时：`authenticate` 是长耗时阻塞 RPC（等用户在浏览器完成 OAuth），
+    // 固定 15 秒会在用户刚输完密码时把它杀掉。
+    const effectiveTimeout = timeoutMs ?? this.timeoutMs
 
     return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         // 先删再 reject：晚到的响应不能再去 resolve 一个已失效的 Promise。
         this.pending.delete(id)
         reject(new AcpClientError(ACP_ERROR_CODES.timeout, `ACP 请求超时：${method}`))
-      }, this.timeoutMs)
+      }, effectiveTimeout)
 
       this.pending.set(id, { resolve, reject, timer, method })
       try {

@@ -335,6 +335,10 @@ const antigravity: AntigravityBridge = {
     ipcRenderer.invoke(ANTIGRAVITY_CHANNELS.submitCallbackUrl, url) as Promise<
       IpcResult<AntigravityAuthFlowDto>
     >,
+  reopenAuthUrl: (): Promise<IpcResult<AntigravityAuthFlowDto>> =>
+    ipcRenderer.invoke(ANTIGRAVITY_CHANNELS.reopenAuthUrl) as Promise<
+      IpcResult<AntigravityAuthFlowDto>
+    >,
   cancelAuth: (): Promise<IpcResult<AntigravityAuthFlowDto>> =>
     ipcRenderer.invoke(ANTIGRAVITY_CHANNELS.cancelAuth) as Promise<IpcResult<AntigravityAuthFlowDto>>,
   signOut: (profileId: string): Promise<IpcResult<AntigravityStatusDto>> =>

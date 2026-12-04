@@ -8,15 +8,14 @@ import { ipcMain, type BrowserWindow } from 'electron'
 
 import {
   ANTIGRAVITY_CHANNELS,
-  type AntigravityAuthConfigRequest,
   type AntigravityAuthFlowDto,
-  type AntigravityAuthMethod,
   type AntigravityEventDto,
   type AntigravityProfileDto,
   type AntigravityStatusDto,
   type IpcResult
 } from '../../shared/types/ipc.ts'
-import { AUTH_METHODS, type AntigravityService, type AntigravityServiceResult } from '../services/antigravityService.ts'
+import { type AntigravityService, type AntigravityServiceResult } from '../services/antigravityService.ts'
+import { toAntigravityAuthConfig } from './validators.ts'
 
 export interface AntigravityIpcOptions {
   service: AntigravityService
@@ -29,51 +28,6 @@ const PROFILE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 
 function readProfileId(value: unknown): string | null {
   return typeof value === 'string' && PROFILE_ID_PATTERN.test(value) ? value : null
-}
-
-function readAuthConfig(value: unknown): AntigravityAuthConfigRequest | null {
-  if (!value || typeof value !== 'object') {
-    return null
-  }
-  const record = value as Record<string, unknown>
-  const profileId = readProfileId(record['profileId'])
-  if (!profileId) {
-    return null
-  }
-  const authMethod = record['authMethod']
-  if (typeof authMethod !== 'string' || !AUTH_METHODS.includes(authMethod as AntigravityAuthMethod)) {
-    return null
-  }
-  const readOptionalString = (key: string): string | null | undefined => {
-    const raw = record[key]
-    if (raw === undefined) {
-      return undefined
-    }
-    if (raw === null) {
-      return null
-    }
-    return typeof raw === 'string' && raw.length <= 4096 ? raw : undefined
-  }
-  const gcpProject = readOptionalString('gcpProject')
-  const gcpLocation = readOptionalString('gcpLocation')
-  const apiKey = readOptionalString('apiKey')
-  const label = readOptionalString('label')
-
-  // 任何一个字段类型不对就整单拒绝：半合法的请求最容易写出半套配置。
-  for (const value of [gcpProject, gcpLocation, apiKey, label]) {
-    if (value === undefined) {
-      return null
-    }
-  }
-
-  return {
-    profileId,
-    authMethod: authMethod as AntigravityAuthMethod,
-    gcpProject: gcpProject ?? null,
-    gcpLocation: gcpLocation ?? null,
-    apiKey: apiKey ?? null,
-    label: label ?? null
-  }
 }
 
 function toIpc<T>(result: AntigravityServiceResult<T>): IpcResult<T> {
@@ -151,7 +105,7 @@ export function registerAntigravityIpc(options: AntigravityIpcOptions): void {
   ipcMain.handle(
     ANTIGRAVITY_CHANNELS.saveAuthConfig,
     async (_event, raw: unknown): Promise<IpcResult<AntigravityProfileDto>> => {
-      const request = readAuthConfig(raw)
+      const request = toAntigravityAuthConfig(raw)
       if (!request) {
         return { ok: false, code: 'E_BAD_INPUT' }
       }
@@ -178,6 +132,11 @@ export function registerAntigravityIpc(options: AntigravityIpcOptions): void {
       }
       return toIpc(await service.submitCallbackUrl(raw))
     }
+  )
+
+  ipcMain.handle(
+    ANTIGRAVITY_CHANNELS.reopenAuthUrl,
+    async (): Promise<IpcResult<AntigravityAuthFlowDto>> => toIpc(await service.reopenAuthUrl())
   )
 
   ipcMain.handle(

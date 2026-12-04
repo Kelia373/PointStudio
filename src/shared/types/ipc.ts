@@ -976,6 +976,8 @@ export const ANTIGRAVITY_CHANNELS = {
   saveAuthConfig: 'antigravity:saveAuthConfig',
   startAuth: 'antigravity:startAuth',
   submitCallbackUrl: 'antigravity:submitCallbackUrl',
+  /** 重新打开当前登录的授权页（浏览器没弹出来时的手动补救）。 */
+  reopenAuthUrl: 'antigravity:reopenAuthUrl',
   cancelAuth: 'antigravity:cancelAuth',
   signOut: 'antigravity:signOut',
   event: 'antigravity:event'
@@ -1083,9 +1085,12 @@ export interface AntigravityAuthConfigRequest {
   /** 企业 / GCP 模式必填。 */
   gcpProject?: string | null
   gcpLocation?: string | null
-  /** 仅 gemini-api-key 模式使用；留空表示保留原值。 */
+  /**
+   * 仅 gemini-api-key 模式使用。三种语义刻意分开：
+   * 省略 → 保留原值；`''` → 显式清除；非空 → 写入新 Key。
+   */
   apiKey?: string | null
-  /** 留空表示保留原值。 */
+  /** 省略表示保留原标签。 */
   label?: string | null
 }
 
@@ -1102,6 +1107,11 @@ export interface AntigravityBridge {
   startAuth(profileId: string): Promise<IpcResult<AntigravityAuthFlowDto>>
   /** 兜底：浏览器跳转被拦时，把回环回调地址粘回来由主进程转发。 */
   submitCallbackUrl(url: string): Promise<IpcResult<AntigravityAuthFlowDto>>
+  /**
+   * 重新用系统浏览器打开当前授权页。零入参：主进程取活跃 flow 里的 authUrl，
+   * 所以渲染层永远没法借这个通道打开任意 URL（不用再校验一遍入参）。
+   */
+  reopenAuthUrl(): Promise<IpcResult<AntigravityAuthFlowDto>>
   cancelAuth(): Promise<IpcResult<AntigravityAuthFlowDto>>
   signOut(profileId: string): Promise<IpcResult<AntigravityStatusDto>>
   onEvent(listener: (event: AntigravityEventDto) => void): () => void
