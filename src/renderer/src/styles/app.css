@@ -609,20 +609,20 @@ select:focus {
 .main {
   display: flex;
   flex-direction: column;
-  /* 必须显式占第 2 列：侧栏 display:none 后不再参与自动排布，
-     主区会被挤进第 1 列（宽 0），表现为"折叠后内容整片消失"。 */
-  grid-column: 2;
+  /* 三栏 flex：中栏吃掉剩余宽度（左右两栏各自 fixed/可折叠） */
+  flex: 1;
   min-width: 0;
   min-height: 0;
   background: var(--bg);
 }
 
+/* 旧 .topbar 已并入 .titlebar（42px 统一顶栏）。此规则保留仅为
+   topbar__* 子元素（返回按钮 / 标题）在中栏内复用时不丢样式。 */
 .topbar {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  grid-column: 2;
-  height: var(--row-h);
+  height: var(--titlebar-h);
   flex: none;
   padding: 0 var(--sp-4);
   min-width: 0;
@@ -5843,13 +5843,7 @@ select:focus {
   color: var(--fg-3);
 }
 
-.appbar__brand {
-  display: inline-block;
-  flex: none;
-  margin-right: var(--sp-1);
-  color: var(--fg-3);
-  vertical-align: -2px;
-}
+
 
 /* 群聊 @ 成员 / 斜杠指令 */
 .composer__mentions {

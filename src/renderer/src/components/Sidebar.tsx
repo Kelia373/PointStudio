@@ -681,7 +681,7 @@ export default function Sidebar({
   }
 
   return (
-    <aside className="side">
+    <aside className={`side${collapsed ? ' side--collapsed' : ''}`}>
       <div className="side__search">
         <Icon name="search" className="side__search-icon" />
         <input
