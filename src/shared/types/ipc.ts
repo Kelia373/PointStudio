@@ -770,6 +770,8 @@ export interface PointStudioApi {
   agent: AgentBridge
   /** 与 agent 并列的第二条执行引擎：托管本机的 Agent CLI。 */
   cli: CliBridge
+  /** 反重力：官方 ACP 运行时 + 隔离多账号登录，独立于 CLI 通道。 */
+  antigravity: AntigravityBridge
   backup: BackupBridge
   mcp: McpBridge
   clipboard: ClipboardBridge
@@ -950,4 +952,157 @@ export interface ProvidersBridge {
   fetchModels(providerId: string): Promise<IpcResult<FetchModelsResultDto>>
   fetchUsage(providerId: string): Promise<IpcResult<ProviderUsageDto>>
   readLedger(range: UsageRangeDto): Promise<UsageLedgerSummaryDto>
+}
+
+// ---------------------------------------------------------------- 反重力 Antigravity（ACP 运行时）
+
+/**
+ * Google Antigravity 的 ACP 接入通道。
+ *
+ * 与 CLI 通道的区别：CLI 通道是「一个进程、一段终端」，这里多了三样东西——
+ * 运行时安装（官方 ACP Registry 下载与校验）、多账号隔离（每个 Profile 独占目录与环境）、
+ * 以及浏览器登录状态机（7 态）。所以不复用 `cli:*`，另起一组。
+ *
+ * 凭据红线：这里所有 DTO 只能出现脱敏状态（hasApiKey / apiKeyHint / email），
+ * 明文 Key、OAuth token、refresh token 只留在主进程的加密存储里。
+ */
+export const ANTIGRAVITY_CHANNELS = {
+  status: 'antigravity:status',
+  installRuntime: 'antigravity:installRuntime',
+  setCustomRuntimePath: 'antigravity:setCustomRuntimePath',
+  createProfile: 'antigravity:createProfile',
+  switchProfile: 'antigravity:switchProfile',
+  removeProfile: 'antigravity:removeProfile',
+  saveAuthConfig: 'antigravity:saveAuthConfig',
+  startAuth: 'antigravity:startAuth',
+  submitCallbackUrl: 'antigravity:submitCallbackUrl',
+  cancelAuth: 'antigravity:cancelAuth',
+  signOut: 'antigravity:signOut',
+  event: 'antigravity:event'
+} as const
+
+/** 官方支持的四种认证方式。 */
+export type AntigravityAuthMethod =
+  | 'oauth-personal'
+  | 'oauth-business'
+  | 'gemini-api-key'
+  | 'agent-platform'
+
+/** 登录状态机的 7 态。每一态在界面上都有不同的可操作项，所以不能合并成布尔。 */
+export type AntigravityAuthPhase =
+  | 'idle'
+  | 'starting'
+  | 'waiting'
+  | 'verifying'
+  | 'signedIn'
+  | 'failed'
+  | 'cancelled'
+  | 'expired'
+
+/** 运行时来源：我们自建的托管安装 / 系统 PATH / 用户自定义 / 缺失。 */
+export type AntigravityRuntimeSource = 'managed' | 'path' | 'custom' | 'missing'
+
+export interface AntigravityRuntimeDto {
+  installed: boolean
+  source: AntigravityRuntimeSource
+  version: string | null
+  /** 可执行文件的绝对路径；未安装时为 null。 */
+  executablePath: string | null
+  /** 是否已用 ACP `initialize` 验活通过。仅安装不等于可用。 */
+  verified: boolean
+  lastError: string | null
+}
+
+/**
+ * 配额条目。官方 ACP 当前未开放配额查询，故通常为空数组、
+ * `quotaSource` 为 'unavailable'——诚实告诉界面「没有这个能力」，而不是编一个数字。
+ */
+export interface AntigravityQuotaItemDto {
+  id: string
+  label: string
+  remainingPercent: number | null
+  resetAt: string | null
+}
+
+export interface AntigravityProfileDto {
+  id: string
+  label: string
+  email: string | null
+  authMethod: AntigravityAuthMethod
+  signedIn: boolean
+  /** 企业 / GCP 模式才会有的项目与区域。 */
+  gcpProject: string | null
+  gcpLocation: string | null
+  hasApiKey: boolean
+  /** 脱敏提示，如 `AIza****7f2c`；没有 Key 时为 null。 */
+  apiKeyHint: string | null
+  planLabel: string | null
+  lastVerifiedAt: string | null
+  lastError: string | null
+  quotas: AntigravityQuotaItemDto[]
+  quotaSource: 'official-acp' | 'unavailable'
+}
+
+export interface AntigravityAuthFlowDto {
+  /** 发起登录的 Profile；空闲时为 null。 */
+  profileId: string | null
+  phase: AntigravityAuthPhase
+  /** `waiting` 态才有：需要在系统浏览器打开的授权地址。 */
+  authUrl: string | null
+  /** 收尾 / 失败时给用户看的一句话。 */
+  message: string | null
+  startedAt: string | null
+}
+
+export interface AntigravityStatusDto {
+  runtime: AntigravityRuntimeDto
+  activeProfileId: string | null
+  profiles: AntigravityProfileDto[]
+  authFlow: AntigravityAuthFlowDto
+}
+
+/** 安装进度与状态变化都走一条事件通道，界面不必自己轮询。 */
+export type AntigravityEventDto =
+  | {
+      type: 'install-progress'
+      stage: 'fetching-registry' | 'downloading' | 'verifying' | 'extracting' | 'probing' | 'done' | 'error'
+      percent: number | null
+      message: string
+    }
+  | { type: 'auth-flow'; flow: AntigravityAuthFlowDto }
+  | { type: 'status-changed'; status: AntigravityStatusDto }
+
+/** 新建 Profile 的请求：只需要一个展示名，认证方式与凭据随后再填。 */
+export interface AntigravityCreateProfileRequest {
+  label: string
+}
+
+export interface AntigravityAuthConfigRequest {
+  profileId: string
+  authMethod: AntigravityAuthMethod
+  /** 企业 / GCP 模式必填。 */
+  gcpProject?: string | null
+  gcpLocation?: string | null
+  /** 仅 gemini-api-key 模式使用；留空表示保留原值。 */
+  apiKey?: string | null
+  /** 留空表示保留原值。 */
+  label?: string | null
+}
+
+export interface AntigravityBridge {
+  status(): Promise<AntigravityStatusDto>
+  /** 下载并安装官方 ACP 运行时；进度通过 onEvent 的 install-progress 推送。 */
+  installRuntime(): Promise<IpcResult<AntigravityStatusDto>>
+  /** 指向用户自备的 agy 可执行文件；传 null 清除自定义路径。 */
+  setCustomRuntimePath(path: string | null): Promise<IpcResult<AntigravityStatusDto>>
+  createProfile(request: AntigravityCreateProfileRequest): Promise<IpcResult<AntigravityProfileDto>>
+  switchProfile(profileId: string): Promise<IpcResult<AntigravityStatusDto>>
+  removeProfile(profileId: string): Promise<IpcResult<AntigravityStatusDto>>
+  saveAuthConfig(request: AntigravityAuthConfigRequest): Promise<IpcResult<AntigravityProfileDto>>
+  startAuth(profileId: string): Promise<IpcResult<AntigravityAuthFlowDto>>
+  /** 兜底：浏览器跳转被拦时，把回环回调地址粘回来由主进程转发。 */
+  submitCallbackUrl(url: string): Promise<IpcResult<AntigravityAuthFlowDto>>
+  cancelAuth(): Promise<IpcResult<AntigravityAuthFlowDto>>
+  signOut(profileId: string): Promise<IpcResult<AntigravityStatusDto>>
+  onEvent(listener: (event: AntigravityEventDto) => void): () => void
 }

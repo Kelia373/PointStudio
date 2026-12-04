@@ -25,8 +25,24 @@ export const COMMAND_CODE: AgentLaunchConfig = {
   trustFlag: '--trust'
 }
 
+/**
+ * 反重力（Google Antigravity）。
+ *
+ * 走 ACP 而不是 PTY：它对外就是标准 stdio JSON-RPC 2.0 服务，
+ * 登录、会话、通知都有结构化消息，用 PTY 只能拿到字节流。
+ * `detectCmd` 只用于 PATH 探测（`agy`），真正启动要带 `acp` 子命令，
+ * 所以两者必须分开写——这是本目录的既有约定。
+ */
+export const ANTIGRAVITY: AgentLaunchConfig = {
+  id: 'antigravity',
+  detectCmd: 'agy',
+  launchCmd: 'agy acp',
+  promptInjectionMode: 'stdin-after-start',
+  expectedProcess: 'agy'
+}
+
 /** 内置清单。按 id 索引，顺序不重要。 */
-export const AGENT_CATALOG: readonly AgentLaunchConfig[] = [COMMAND_CODE]
+export const AGENT_CATALOG: readonly AgentLaunchConfig[] = [COMMAND_CODE, ANTIGRAVITY]
 
 /** 按 id 找一份配置。找不到返回 undefined——调用方必须处理「未适配」这一情况。 */
 export function findAgentConfig(id: string): AgentLaunchConfig | undefined {

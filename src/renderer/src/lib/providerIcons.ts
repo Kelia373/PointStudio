@@ -28,6 +28,7 @@ export type ProviderIconKey =
   | 'codebuddy'
   | 'paseo'
   | 'continue'
+  | 'antigravity'
   | 'custom'
 
 const ICON_MAP: Record<string, ProviderIconKey> = {
@@ -63,6 +64,7 @@ const ICON_MAP: Record<string, ProviderIconKey> = {
   codebuddy: 'codebuddy',
   continue: 'continue',
   'mistral-vibe': 'mistral',
+  antigravity: 'antigravity',
   'custom-command': 'custom'
 }
 

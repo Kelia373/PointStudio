@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, nativeImage, shell } from 'electron'
+import { app, BrowserWindow, Menu, nativeImage, safeStorage, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { access, mkdir, open, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
@@ -28,6 +28,10 @@ import { registerProvidersIpc } from './ipc/providers.ts'
 import { registerAgentIpc } from './ipc/agent.ts'
 import { registerCliIpc } from './ipc/cli.ts'
 import { CliRunService } from './services/cliRunService.ts'
+import { registerAntigravityIpc } from './ipc/antigravity.ts'
+import { AntigravityService } from './services/antigravityService.ts'
+import { AcpJsonRpcClient } from './ai/acp/jsonRpcClient.ts'
+import { resolvePathRuntime } from './ai/acp/registryInstaller.ts'
 import { startCli } from './ai/cli/ptyHost.ts'
 import { startHookServer } from './ai/cli/hookServer.ts'
 import { installHooks, commandCodeSettingsPath } from './ai/cli/hookInstall.ts'
@@ -490,6 +494,46 @@ void app.whenReady().then(async () => {
   app.on('before-quit', () => {
     void cliRun.stop()
   })
+
+  // 反重力：官方 ACP 运行时 + 隔离多账号。与 CLI 并列的第三条执行引擎，
+  // 但生命周期完全不同（常驻、多进程、要浏览器），所以单独一个服务。
+  const antigravity = new AntigravityService({
+    userDataDir: app.getPath('userData'),
+    platform: process.platform,
+    // 垫片要用 `ELECTRON_RUN_AS_NODE=1` 跑当前 Electron：用户机器上不必有 Node。
+    execPath: process.execPath,
+    now: () => new Date().toISOString(),
+    newId: () => randomUUID(),
+    baseEnv: process.env,
+    // safeStorage 只在 app ready 之后可用；延迟到调用时再读，避免启动早期拿到空壳。
+    cipher: {
+      isAvailable: () => {
+        try {
+          return safeStorage.isEncryptionAvailable()
+        } catch {
+          return false
+        }
+      },
+      encryptString: (plain) => safeStorage.encryptString(plain),
+      decryptString: (encrypted) => safeStorage.decryptString(encrypted)
+    },
+    openExternal: (url) => shell.openExternal(url),
+    fetchImpl: fetch,
+    spawn: (options) =>
+      new AcpJsonRpcClient({
+        spawnOptions: {
+          command: options.command,
+          args: options.args,
+          cwd: options.cwd,
+          env: options.env
+        }
+      }),
+    resolveOnPath: (name) => resolvePathRuntime(name, process.platform, process.env)
+  })
+  registerAntigravityIpc({ service: antigravity, getWindow: () => mainWindow })
+  app.on('before-quit', () => antigravity.dispose())
+  // 首帧之后做一次运行时验活：失败只记状态，不挡启动。
+  void antigravity.verifyRuntime().catch(() => undefined)
 
   // 退出前把待写数据冲刷干净。preventDefault 一次，flush 完再真正退出。
   let flushedOnQuit = false

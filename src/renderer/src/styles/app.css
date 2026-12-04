@@ -7868,3 +7868,355 @@ select:focus {
 
 /* 开发期外观快切（三个色盘圆点 + 光效下拉）随顶栏极简化一并撤掉：
    外观调试改走「设置 → 外观」，正式构建与开发构建都只剩这一条路径。 */
+
+/* 反重力 Antigravity（设置 → 模型服务）。全部走 tokens.css 语义 token：
+   零裸色值、零裸毫秒；对比度由 --text / --text-2 / --text-3 阶梯保证。 */
+.agy-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  margin-bottom: var(--sp-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--rad-card);
+  background: var(--surface);
+}
+
+.agy-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.agy-card__logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--rad-ctl);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.agy-card__title {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.agy-card__title h3 {
+  margin: 0;
+  font-size: var(--fs-h3);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.agy-card__title span {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.agy-card__honest {
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 2px solid var(--accent-line);
+  border-radius: var(--rad-xs);
+  background: var(--bg-inset);
+}
+
+.agy-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border);
+}
+
+.agy-section__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.agy-section__head h4 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.agy-section__hint {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.agy-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 var(--sp-2);
+  margin-left: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--rad-pill);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.agy-badge.is-on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.agy-badge.is-ok {
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.agy-badge.is-warn {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.agy-badge.is-off {
+  color: var(--text-faint);
+}
+
+.agy-kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--sp-1) var(--sp-3);
+  font-size: var(--fs-sm);
+}
+
+.agy-kv__k {
+  color: var(--text-3);
+}
+
+.agy-kv__v {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agy-kv__v--mono {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+
+.agy-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.agy-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.agy-inline .settings__input {
+  flex: 1;
+  min-width: 0;
+}
+
+.agy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--sp-2);
+}
+
+.agy-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.agy-note {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.agy-note--warn {
+  color: var(--amber);
+}
+
+.agy-note--ok {
+  color: var(--green);
+}
+
+.agy-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.agy-progress__bar {
+  height: 4px;
+  border-radius: var(--rad-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.agy-progress__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--rad-pill);
+  background: var(--accent);
+  transition: width var(--dur-panel) var(--ease-out);
+}
+
+.agy-progress__fill.is-error {
+  background: var(--red);
+}
+
+.agy-progress__text {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.agy-progress__text.is-error {
+  color: var(--red);
+}
+
+.agy-profiles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agy-profile {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--rad-ctl);
+  background: var(--bg-inset);
+}
+
+.agy-profile.is-active {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.agy-profile__pick {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+
+.agy-profile__name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.agy-profile__meta {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agy-profile__ops {
+  display: flex;
+  flex: none;
+  gap: var(--sp-1);
+}
+
+.agy-mini {
+  height: 22px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--rad-pill);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  transition: color var(--dur-hover) var(--ease-out);
+}
+
+.agy-mini:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.agy-mini--danger:hover {
+  color: var(--red);
+}
+
+.agy-methods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+  border: 1px solid var(--border);
+  border-radius: var(--rad-ctl);
+  background: var(--bg-inset);
+}
+
+.agy-method {
+  height: 26px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--rad-pill);
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+  transition: background var(--dur-hover) var(--ease-out);
+}
+
+.agy-method:hover {
+  background: var(--hover);
+}
+
+.agy-method.is-on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.agy-primary {
+  border-color: var(--accent-line);
+}
+
+.agy-flow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--rad-ctl);
+  background: var(--bg-inset);
+}
+
+.agy-flow--bad {
+  border-color: var(--red);
+}
+
+.agy-flow__url {
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--rad-xs);
+  background: var(--code-bg);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

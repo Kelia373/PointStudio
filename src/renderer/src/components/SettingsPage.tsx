@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import TypographySettings from './TypographySettings'
 import AppearanceSettings from './AppearanceSettings'
+import AntigravitySettingsCard from './AntigravitySettingsCard'
 import type { AppearanceState } from '../lib/appearance'
 import { describeError } from '../../../shared/i18n/errors.ts'
 import type {
@@ -551,6 +552,9 @@ export default function SettingsPage({
       case 'model-services':
         return (
           <div className="settings-services">
+            {/* 反重力挂在最顶部：它是「第三个执行引擎」，不是某个 CLI 的一个特例，
+                与下面的 API / CLI 两个 tab 并列。 */}
+            <AntigravitySettingsCard />
             <div className="settings-seg" role="tablist" aria-label="模型服务类型">
               <button
                 className={`settings-seg__btn${serviceTrack === 'api' ? ' is-on' : ''}`}
@@ -1288,6 +1292,30 @@ export default function SettingsPage({
                 onClick={() => void importBackup('replace')}
               >
                 清空并恢复
+              </button>
+            </div>
+          </div>
+        )
+
+      case 'credentials':
+        // 凭据管理：这里不重复渲染整张卡，只给反重力一个摘要入口——
+        // 认证配置与账号都在「模型服务」页统一管理，避免两处都能改、改出不一致。
+        return (
+          <div className="settings-form">
+            <p className="settings-note">
+              API Key 与 CLI 凭据按服务商分别保存；反重力的运行时、账号与登录统一在
+              「模型服务 → 反重力 Antigravity」里管理。
+            </p>
+            <div className="settings__actions">
+              <button
+                className="settings__save"
+                type="button"
+                onClick={() => {
+                  setSectionId('model-services')
+                  setServiceTrack('api')
+                }}
+              >
+                打开反重力账号与登录
               </button>
             </div>
           </div>
