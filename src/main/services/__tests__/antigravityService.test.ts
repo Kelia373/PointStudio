@@ -46,13 +46,15 @@ const FAKE_API_KEY = 'AIzaSyFAKE_KEY_FOR_TESTS_9f2c'
 /** 一个假的 ACP 子进程：记录我们发了什么，并允许测试主动推事件。 */
 interface FakeClient {
   pid: number
-  requests: Array<{ method: string; params: unknown }>
+  requests: Array<{ method: string; params: unknown; timeoutMs?: number }>
   disposed: boolean
-  request(method: string, params: unknown): Promise<unknown>
+  request(method: string, params: unknown, timeoutMs?: number): Promise<unknown>
   dispose(): void
   push(notification: { method: string; params?: unknown }): void
   failNext(message: string): void
   exit(): void
+  /** 让下一次 `authenticate` 挂起，直到测试手动 resolve。 */
+  holdAuthenticate(): { resolve: (value: unknown) => void; reject: (error: Error) => void }
 }
 
 interface FakeClientFactory {
@@ -60,25 +62,40 @@ interface FakeClientFactory {
   spawn: AntigravityServiceDeps['spawn']
 }
 
-function makeFakeClients(): FakeClientFactory {
+function makeFakeClients(options: { holdAuthenticate?: boolean } = {}): FakeClientFactory {
   const clients: FakeClient[] = []
   const spawn = ((): FakeClient => {
-    const requestLog: Array<{ method: string; params: unknown }> = []
+    const requestLog: Array<{ method: string; params: unknown; timeoutMs?: number }> = []
     const listeners = new Set<(notification: { method: string; params?: unknown }) => void>()
     let failure: string | null = null
     let exited = false
+    // 真实运行时里 `authenticate` 会阻塞到用户在浏览器完成 OAuth。
+    // 默认按「立刻 resolve」处理（gemini-api-key 走的就是这条）；
+    // 要复现浏览器流程的用例用 `holdAuthenticate: true`。
+    let holdAuthenticate = options.holdAuthenticate === true
+    let pendingAuthenticate:
+      | { resolve: (value: unknown) => void; reject: (error: Error) => void }
+      | null = null
 
     const client: FakeClient = {
       pid: 1000 + clients.length,
       requests: requestLog,
       disposed: false,
-      request: (method, params) => {
-        requestLog.push({ method, params })
+      request: (method, params, timeoutMs) => {
+        requestLog.push({ method, params, ...(timeoutMs === undefined ? {} : { timeoutMs }) })
         if (failure) {
           return Promise.reject(new Error(failure))
         }
         if (exited) {
           return Promise.reject(new Error('ACP 进程已退出'))
+        }
+        // `authenticate` 在真实运行时里会阻塞到用户在浏览器完成 OAuth。
+        // 默认按「立刻 resolve」处理（gemini-api-key 就是这样）；
+        // 需要模拟挂起的用例先调 `holdAuthenticate`。
+        if (method === 'authenticate' && holdAuthenticate) {
+          return new Promise<unknown>((resolve, reject) => {
+            pendingAuthenticate = { resolve, reject }
+          })
         }
         return Promise.resolve({})
       },
@@ -95,6 +112,19 @@ function makeFakeClients(): FakeClientFactory {
       },
       exit: () => {
         exited = true
+      },
+      holdAuthenticate: () => {
+        holdAuthenticate = true
+        return {
+          resolve: (value: unknown) => {
+            pendingAuthenticate?.resolve(value)
+            pendingAuthenticate = null
+          },
+          reject: (error: Error) => {
+            pendingAuthenticate?.reject(error)
+            pendingAuthenticate = null
+          }
+        }
       }
     }
     // onNotification 通过闭包登记；服务侧调用点见下方 spawn 包装。
@@ -129,6 +159,8 @@ interface Harness {
   service: AntigravityService
   dir: string
   clients: FakeClient[]
+  /** 每次 spawn 时实际传的 args（用于验证 launchArgs 透传）。 */
+  spawnArgs: string[][]
   opened: string[]
   events: unknown[]
   advance: (iso: string) => void
@@ -137,11 +169,17 @@ interface Harness {
 
 async function makeService(
   overrides: Partial<AntigravityServiceDeps> = {},
-  options: { cipherAvailable?: boolean; resolveOnPath?: string | null } = {}
+  options: {
+    cipherAvailable?: boolean
+    resolveOnPath?: string | null
+    holdAuthenticate?: boolean
+    markerArgs?: string[]
+  } = {}
 ): Promise<Harness> {
   const dir = await mkdtemp(join(tmpdir(), 'pointstudio-agy-svc-'))
-  const fake = makeFakeClients()
+  const fake = makeFakeClients({ holdAuthenticate: options.holdAuthenticate })
   const opened: string[] = []
+  const spawnArgs: string[][] = []
   const events: unknown[] = []
   let clock = '2026-12-04T00:00:00.000Z'
 
@@ -157,7 +195,7 @@ async function makeService(
       version: '1.5.2',
       sha256: 'a'.repeat(64),
       binaryRelPath: 'agy_acp_server.exe',
-      args: [],
+      args: options.markerArgs ?? [],
       installedAt: clock
     }),
     'utf8'
@@ -188,7 +226,10 @@ async function makeService(
       opened.push(url)
     },
     fetchImpl: (async () => new Response('ok', { status: 200 })) as unknown as typeof fetch,
-    spawn: fake.spawn,
+    spawn: (spawnOptions) => {
+      spawnArgs.push([...(spawnOptions.args ?? [])])
+      return fake.spawn(spawnOptions)
+    },
     resolveOnPath: () => options.resolveOnPath ?? null,
     ...overrides
   })
@@ -199,6 +240,7 @@ async function makeService(
     service,
     dir,
     clients: fake.clients,
+    spawnArgs,
     opened,
     events,
     advance: (iso: string) => {
@@ -657,6 +699,249 @@ test('认证配置：企业模式必须给 GCP 项目与区域', async () => {
   }
 })
 
+test('认证配置：留空重存不会误删已存的 Key（P0 连带缺陷）', async () => {
+  const harness = await makeService()
+  try {
+    const created = await harness.service.createProfile({ label: '留空重存' })
+    if (!created.ok) {
+      return
+    }
+    await harness.service.saveAuthConfig({
+      profileId: created.value.id,
+      authMethod: 'gemini-api-key',
+      apiKey: FAKE_API_KEY
+    })
+    assert.equal(
+      (await harness.service.status()).profiles[0]?.hasApiKey,
+      true,
+      '前置条件：Key 已保存'
+    )
+
+    // 用户只改了标签 / 或者什么都没改直接点保存：`apiKey` 字段缺席。
+    const resaved = await harness.service.saveAuthConfig({
+      profileId: created.value.id,
+      authMethod: 'gemini-api-key',
+      label: '留空重存（改名）'
+    })
+    assert.equal(resaved.ok, true)
+    if (resaved.ok) {
+      assert.equal(resaved.value.hasApiKey, true, '留空重存不该删掉已有 Key')
+      assert.equal(resaved.value.apiKeyHint, 'AIzaSy****9f2c')
+      assert.equal(resaved.value.label, '留空重存（改名）')
+    }
+
+    // 显式传空串才是「清除」。
+    const cleared = await harness.service.saveAuthConfig({
+      profileId: created.value.id,
+      authMethod: 'gemini-api-key',
+      apiKey: ''
+    })
+    assert.equal(cleared.ok, true)
+    if (cleared.ok) {
+      assert.equal(cleared.value.hasApiKey, false, '传空串才该清除')
+    }
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+test('托管运行时启动参数来自安装标记（漏传官方包可能直接起不来）', async () => {
+  const harness = await makeService({}, { markerArgs: ['--uid=pointstudio'] })
+  try {
+    const status = await harness.service.status()
+    assert.equal(status.runtime.source, 'managed')
+    // launchArgs 属于「怎么启动」，不该漏进公开 DTO。
+    assert.equal('launchArgs' in status.runtime, false, 'launchArgs 不该出现在公开 DTO 里')
+
+    const created = await harness.service.createProfile({ label: '参数号' })
+    if (!created.ok) {
+      return
+    }
+    await harness.service.startAuth(created.value.id)
+
+    // spawn 时必须把安装标记里的 args 原样带上。
+    const spawnedArgs = harness.spawnArgs[0]
+    assert.deepEqual(spawnedArgs, ['--uid=pointstudio'], '托管运行时要透传 install-complete.json 里的 args')
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+test('PATH 来源的运行时补 `acp` 子命令（agy 本体不是 ACP 服务）', async () => {
+  const harness = await makeService({}, { resolveOnPath: 'C:\\Tools\\agy.cmd' })
+  try {
+    await rm(join(harness.dir, 'agent-runtimes'), { recursive: true, force: true })
+    const created = await harness.service.createProfile({ label: 'PATH 号' })
+    if (!created.ok) {
+      return
+    }
+    await harness.service.startAuth(created.value.id)
+    assert.deepEqual(harness.spawnArgs[0], ['acp'])
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+test('重新打开浏览器：真的走 openExternal，且复用活跃 flow 的 URL', async () => {
+  const harness = await makeService({}, { holdAuthenticate: true })
+  try {
+    const created = await harness.service.createProfile({ label: '重开号' })
+    if (!created.ok) {
+      return
+    }
+
+    // 没有活跃登录时明确拒绝。
+    const idle = await harness.service.reopenAuthUrl()
+    assert.equal(idle.ok, false)
+    if (!idle.ok) {
+      assert.equal(idle.code, 'E_AGY_NO_AUTH_FLOW')
+    }
+
+    await harness.service.startAuth(created.value.id)
+    // `starting` 阶段还没拿到 URL：如实报，不假装打开过。
+    const pending = await harness.service.reopenAuthUrl()
+    assert.equal(pending.ok, false)
+    if (!pending.ok) {
+      assert.equal(pending.code, 'E_AGY_AUTH_URL_PENDING')
+    }
+
+    harness.clients[0]!.push({
+      method: 'auth/update',
+      params: { authUrl: 'https://accounts.google.com/o/oauth2/auth' }
+    })
+    assert.deepEqual(harness.opened, ['https://accounts.google.com/o/oauth2/auth'])
+
+    const reopened = await harness.service.reopenAuthUrl()
+    assert.equal(reopened.ok, true)
+    // 真的又调了一次 openExternal（不是只写剪贴板）。
+    assert.deepEqual(harness.opened, [
+      'https://accounts.google.com/o/oauth2/auth',
+      'https://accounts.google.com/o/oauth2/auth'
+    ])
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+test('重新打开浏览器：运行时给的 URL 不在白名单时拒绝', async () => {
+  const harness = await makeService({}, { holdAuthenticate: true })
+  try {
+    const created = await harness.service.createProfile({ label: '重开号' })
+    if (!created.ok) {
+      return
+    }
+    await harness.service.startAuth(created.value.id)
+
+    // 白名单外的主机：通知层已经拦掉，这里直接验服务层复核。
+    harness.clients[0]!.push({ method: 'auth/update', params: { authUrl: 'http://evil.example/cb' } })
+    const status = await harness.service.status()
+    assert.equal(status.authFlow.phase, 'failed', '非法 URL 应直接判失败，而不是打开它')
+
+    const reopened = await harness.service.reopenAuthUrl()
+    assert.equal(reopened.ok, false, '流程已失败，不该再能重开')
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+test('登录：authenticate resolve 但只带回 URL → 补开浏览器，不误判成功', async () => {
+  const harness = await makeService({}, { holdAuthenticate: true })
+  try {
+    const created = await harness.service.createProfile({ label: 'URL 回包' })
+    if (!created.ok) {
+      return
+    }
+    await harness.service.startAuth(created.value.id)
+    const spawned = harness.clients[0]!
+
+    // 有些实现把授权地址放在 authenticate 的 resolve 结果里。
+    spawned.holdAuthenticate().resolve({ authUrl: 'https://accounts.google.com/o/oauth2/auth' })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+
+    const status = await harness.service.status()
+    assert.equal(status.authFlow.phase, 'waiting', '只拿到 URL 说明握手还没完，不能判已登录')
+    assert.equal(status.authFlow.authUrl, 'https://accounts.google.com/o/oauth2/auth')
+    assert.deepEqual(harness.opened, ['https://accounts.google.com/o/oauth2/auth'])
+    assert.equal(spawned.disposed, false, '还在等回调，子进程要留着')
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+test('登录：authenticate reject 但已拿到 authUrl → 不误杀等待中的进程', async () => {
+  const harness = await makeService({}, { holdAuthenticate: true })
+  try {
+    const created = await harness.service.createProfile({ label: '等待中报错' })
+    if (!created.ok) {
+      return
+    }
+    await harness.service.startAuth(created.value.id)
+    const spawned = harness.clients[0]!
+
+    spawned.push({
+      method: 'auth/update',
+      params: { authUrl: 'https://accounts.google.com/o/oauth2/auth' }
+    })
+    assert.equal((await harness.service.status()).authFlow.phase, 'waiting')
+
+    // 运行时用 error 表达「还在等浏览器」：此时不能把它当失败。
+    spawned.holdAuthenticate().reject(new Error('still waiting for browser'))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+
+    const status = await harness.service.status()
+    assert.equal(status.authFlow.phase, 'waiting', '已拿到 URL 的等待中不该被判失败')
+    assert.equal(spawned.disposed, false)
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+test('登录：authenticate reject 且没拿到 URL → failed', async () => {
+  const harness = await makeService({}, { holdAuthenticate: true })
+  try {
+    const created = await harness.service.createProfile({ label: '直接失败' })
+    if (!created.ok) {
+      return
+    }
+    await harness.service.startAuth(created.value.id)
+    const spawned = harness.clients[0]!
+
+    spawned.holdAuthenticate().reject(new Error('no subscription for this user'))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+
+    const status = await harness.service.status()
+    assert.equal(status.authFlow.phase, 'failed')
+    assert.match(status.authFlow.message ?? '', /没有可用的反重力订阅/)
+    assert.equal(spawned.disposed, true)
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+test('登录：取消后迟到的 authenticate resolve 不改状态', async () => {
+  const harness = await makeService({}, { holdAuthenticate: true })
+  try {
+    const created = await harness.service.createProfile({ label: '迟到号' })
+    if (!created.ok) {
+      return
+    }
+    await harness.service.startAuth(created.value.id)
+    const spawned = harness.clients[0]!
+
+    await harness.service.cancelAuth()
+    // 取消之后 authenticate 才 resolve：不能把 cancelled 改回 signedIn。
+    spawned.holdAuthenticate().resolve({ email: 'late@example.com' })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+
+    const status = await harness.service.status()
+    assert.equal(status.authFlow.phase, 'cancelled')
+    const profile = status.profiles.find((item) => item.id === created.value.id)
+    assert.equal(profile?.signedIn, false)
+  } finally {
+    await harness.cleanup()
+  }
+})
+
 test('改认证方式会清掉旧凭据（否则会用上一把 Key 走新模式）', async () => {
   const harness = await makeService()
   try {
@@ -686,7 +971,7 @@ test('改认证方式会清掉旧凭据（否则会用上一把 Key 走新模式
 })
 
 test('登录：waiting 态带授权 URL，并交给系统浏览器打开', async () => {
-  const harness = await makeService()
+  const harness = await makeService({}, { holdAuthenticate: true })
   try {
     const created = await harness.service.createProfile({ label: '登录号' })
     if (!created.ok) {
@@ -695,6 +980,8 @@ test('登录：waiting 态带授权 URL，并交给系统浏览器打开', async
 
     const started = await harness.service.startAuth(created.value.id)
     assert.equal(started.ok, true)
+    // `authenticate` 现在在后台跑：startAuth 必须立刻返回，不能把 IPC 挂死。
+    assert.equal(started.value.phase, 'starting')
 
     // 运行时通过 ACP 通知推授权地址。
     const client = harness.clients[0]
@@ -705,6 +992,48 @@ test('登录：waiting 态带授权 URL，并交给系统浏览器打开', async
     assert.equal(status.authFlow.phase, 'waiting')
     assert.equal(status.authFlow.authUrl, 'https://accounts.google.com/o/oauth2/auth')
     assert.deepEqual(harness.opened, ['https://accounts.google.com/o/oauth2/auth'])
+
+    // authenticate 拿到了自定义超时（默认 15s 会杀掉刚输完密码的登录）。
+    const authenticate = client.requests.find((item) => item.method === 'authenticate')
+    assert.ok(authenticate, '应该发过 authenticate')
+    assert.equal(authenticate.timeoutMs, AUTH_FLOW_TIMEOUT_MS)
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+test('登录：authenticate 挂起 → 收到 URL 转 waiting → resolve 后自动 signedIn', async () => {
+  const harness = await makeService({}, { holdAuthenticate: true })
+  try {
+    const created = await harness.service.createProfile({ label: '完整流程' })
+    if (!created.ok) {
+      return
+    }
+
+    const started = await harness.service.startAuth(created.value.id)
+    assert.equal(started.ok, true)
+
+    const spawned = harness.clients[0]!
+    // 挂起的是 spawn 之后才发的请求，这里统一控制：先切 waiting。
+    spawned.push({
+      method: 'auth/update',
+      params: { authUrl: 'https://accounts.google.com/o/oauth2/auth' }
+    })
+    assert.equal((await harness.service.status()).authFlow.phase, 'waiting')
+
+    // 用户在浏览器完成登录 → authenticate resolve。
+    spawned.holdAuthenticate().resolve({ email: 'me@example.com', plan: '个人版' })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+
+    const status = await harness.service.status()
+    assert.equal(status.authFlow.phase, 'signedIn')
+    assert.match(status.authFlow.message ?? '', /me@example\.com/)
+
+    const profile = status.profiles.find((item) => item.id === created.value.id)
+    assert.equal(profile?.signedIn, true)
+    assert.equal(profile?.email, 'me@example.com')
+    assert.equal(profile?.planLabel, '个人版')
+    assert.equal(spawned.disposed, true, '登录完成后必须关掉子进程')
   } finally {
     await harness.cleanup()
   }
@@ -738,7 +1067,7 @@ test('登录：取消会杀掉子进程并转 cancelled', async () => {
 })
 
 test('登录：运行时推 error 通知 → failed 并翻译成中文原因', async () => {
-  const harness = await makeService()
+  const harness = await makeService({}, { holdAuthenticate: true })
   try {
     const created = await harness.service.createProfile({ label: '失败号' })
     if (!created.ok) {
@@ -834,7 +1163,7 @@ test('登录：gemini-api-key 模式验活成功 → signedIn', async () => {
 })
 
 test('登录：已有流程在跑时拒绝重复启动（不静默重开）', async () => {
-  const harness = await makeService()
+  const harness = await makeService({}, { holdAuthenticate: true })
   try {
     const created = await harness.service.createProfile({ label: '并发号' })
     if (!created.ok) {

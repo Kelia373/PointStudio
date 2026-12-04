@@ -23,6 +23,7 @@ test('零死按钮：每个操作都真的调用了对应桥方法', () => {
     'antigravity.saveAuthConfig',
     'antigravity.startAuth',
     'antigravity.submitCallbackUrl',
+    'antigravity.reopenAuthUrl',
     'antigravity.cancelAuth',
     'antigravity.signOut',
     'antigravity.onEvent'
@@ -30,6 +31,31 @@ test('零死按钮：每个操作都真的调用了对应桥方法', () => {
   for (const call of required) {
     assert.ok(src.includes(call), `卡片没有接到 ${call}`)
   }
+})
+
+test('「重新打开浏览器」必须真调主进程，不是只写剪贴板（P1-2）', () => {
+  const at = src.indexOf('function reopenBrowser(')
+  assert.ok(at > 0, '缺少 reopenBrowser')
+  const body = src.slice(at, src.indexOf('\n  }', at))
+  assert.match(body, /antigravity\.reopenAuthUrl\(\)/, '必须调用 reopenAuthUrl 通道')
+  assert.doesNotMatch(body, /clipboard\.writeText/, '重开浏览器不该只复制剪贴板')
+})
+
+test('留空重存不会误删已存 Key：只有非空才传 apiKey（P0）', () => {
+  const at = src.indexOf('function saveConfig(')
+  assert.ok(at > 0)
+  const body = src.slice(at, src.indexOf('\n  }', at))
+  // 必须按「非空才带 apiKey」的条件展开，而不是无条件传 apiKeyDraft。
+  assert.match(body, /keyDraft !== ''/, '必须判断草稿非空才传')
+  assert.match(body, /\.\.\.\(authMethod === 'gemini-api-key' && keyDraft !== '' \? \{ apiKey: keyDraft \} : \{\}\)/)
+  assert.doesNotMatch(body, /apiKey: authMethod === 'gemini-api-key' \? apiKeyDraft/, '无条件传会把空串当成清除')
+})
+
+test('「清除」按钮显式传空串（唯一清空入口）', () => {
+  const at = src.indexOf('function clearApiKey(')
+  assert.ok(at > 0)
+  const body = src.slice(at, src.indexOf('\n  }', at))
+  assert.match(body, /apiKey: ''/, '清除必须显式传空串')
 })
 
 test('订阅必须可解绑（否则每次重渲多挂一个监听）', () => {
@@ -62,6 +88,24 @@ test('waiting 态必须给出三条出路：重开浏览器 / 复制链接 / 手
   assert.ok(src.includes('手动完成验证'))
   // 复制必须走主进程剪贴板通道（渲染层 navigator.clipboard 在无用户手势时会挂）。
   assert.ok(src.includes('clipboard.writeText'))
+})
+
+test('ipcCoverage：新增通道必须在 main 与 preload 成对出现', () => {
+  const shared = readFileSync(new URL('../../../../shared/types/ipc.ts', import.meta.url), 'utf8')
+  const preload = readFileSync(new URL('../../../../preload/index.ts', import.meta.url), 'utf8')
+  const at = shared.indexOf('export const ANTIGRAVITY_CHANNELS')
+  assert.ok(at > 0)
+  const block = shared.slice(at, shared.indexOf('} as const', at))
+  const keys = [...block.matchAll(/^\s+([a-zA-Z]+):\s*'[^']+'/gm)].map((match) => match[1]!)
+  assert.ok(keys.length >= 13, `通道数量不对：${keys.length}`)
+  for (const key of keys) {
+    assert.ok(
+      preload.includes(`ANTIGRAVITY_CHANNELS.${key}`),
+      `preload 没暴露 ANTIGRAVITY_CHANNELS.${key}`
+    )
+  }
+  // reopenAuthUrl 必须在这个集合里（P1-2 的修复不能悄悄丢）。
+  assert.ok(keys.includes('reopenAuthUrl'), '缺 reopenAuthUrl 通道')
 })
 
 test('4 种认证方式都在，企业模式有 GCP 输入，Key 模式是密码框', () => {
@@ -99,6 +143,11 @@ test('SettingsPage 真的挂载了卡片，且凭据页有入口', () => {
   assert.ok(settingsPage.includes("case 'credentials'"), '凭据管理要有入口，不能只存在于模型服务页')
 })
 
+test('零安全启动参数：卡片不传自定义超时 / 不改超时契约', () => {
+  // 超时策略在主进程（AUTH_FLOW_TIMEOUT_MS），渲染层不该自己编一个数字。
+  assert.doesNotMatch(src, /\btimeoutMs\b/, '渲染层不该传超时参数')
+})
+
 test('样式走语义 token：零裸色值、零裸毫秒', () => {
   const start = css.indexOf('.agy-card {')
   assert.ok(start > 0, 'app.css 缺少反重力样式块')
@@ -110,3 +159,4 @@ test('样式走语义 token：零裸色值、零裸毫秒', () => {
   // 字号也必须是 token（--fs-*），不能写 px。
   assert.doesNotMatch(block, /font-size:\s*\d+px/, '出现了裸 px 字号')
 })
+
