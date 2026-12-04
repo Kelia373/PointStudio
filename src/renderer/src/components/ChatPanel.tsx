@@ -40,7 +40,6 @@ import { registry } from '../runtime/registry'
 import { Overridable, Slot } from '../runtime/SlotRenderer'
 import Annotate from './Annotate'
 import AgentCreateDialog from './AgentCreateDialog'
-import BrandLogo from './BrandLogo'
 import DispatchPill from './DispatchPill'
 import MemoryWakeBar from './MemoryWakeBar'
 import PlanLens from './PlanLens'
@@ -49,7 +48,7 @@ import ModelPickerPopover from './ModelPickerPopover'
 import ProviderLogo from './ProviderLogo'
 import { estimateDifficulty, nextEscalation, planRoute } from '../lib/pandaRouter'
 import { loadMemories, matchActiveMemories } from '../lib/memorySpark'
-import { appbarLeft, appbarRight } from '../lib/appbarStatus'
+import { appbarLeft } from '../lib/appbarStatus'
 import { copyAgentName, uniqueAgentName, type AgentClipPayload } from '../lib/agentClipboard'
 import { downloadText, exportFileName } from '../lib/exportFile'
 import {
@@ -97,7 +96,6 @@ import type { RouteDecisionDto, HandoffEnvelopeDto } from '../../../shared/types
 import Composer from './Composer'
 import EmptyState from './EmptyState'
 import Icon from './Icon'
-import Inspector, { type InspectorTab } from './Inspector'
 import SecondaryPane from './SecondaryPane'
 import SettingsPage from './SettingsPage'
 import MessageBubble from './MessageBubble'
@@ -108,7 +106,15 @@ import WorkspacePanel from './WorkspacePanel'
 import CliRunStage from './CliRunStage'
 import StepRail from './StepRail'
 import WorkbenchTopbar from './WorkbenchTopbar'
+import RightContextPanel, { type RightPanelTab } from './RightContextPanel'
+import Inspector, { type InspectorTab } from './Inspector'
+import PointsBoardFullscreen from './PointsBoardFullscreen'
 import { buildStepRail } from '../lib/stepRail'
+import {
+  buildPointsBoard,
+  countByStatus,
+  flattenTree
+} from '../lib/pointsBoardView'
 import {
   applyAppearance,
   loadAppearance,
@@ -253,6 +259,7 @@ export default function ChatPanel() {
   // 外壳状态
   const [sideCollapsed, setSideCollapsed] = useState(false)
   const [inspCollapsed, setInspCollapsed] = useState(false)
+  // 旧 Inspector 的分段状态仍驱动「智能体」Tab 的内部视图
   const [inspTab, setInspTab] = useState<InspectorTab>('context')
   // 右栏「智能体」是上下文 tab：只有从 Agent Bench 进来才出现
   const [agentTabOpen, setAgentTabOpen] = useState(false)
@@ -263,7 +270,10 @@ export default function ChatPanel() {
   const [stageMode, setStageMode] = useState<StageMode>('chat')
   // 全屏 Points Board：覆盖中+右栏的架构树视图（Step 3 接 PointsBoardFullscreen）
   // Step 3 的全屏 Points Board 用它；先接住 setter 供顶栏按钮调用
-  const [, setBoardFullscreen] = useState(false)
+  const [boardFullscreen, setBoardFullscreen] = useState(false)
+  // 右栏分段 Tab 与选中节点：纯 UI 状态
+  const [rightTab, setRightTab] = useState<RightPanelTab>('points')
+  const [pointSelectedId, setPointSelectedId] = useState<string | null>(null)
   // 输入栏选中的是「协同路由」这条策略，而不是某个真实模型名
   const [autoRoute, setAutoRoute] = useState(false)
   // 从右键菜单点「智能体设置」时要定位到的 Agent
@@ -1498,6 +1508,52 @@ export default function ChatPanel() {
     return lastRouteDecision
   }, [messages, lastRouteDecision])
 
+  /**
+   * Points Board 的本地视图模型。
+   *
+   * 数据只来自真实来源：会话标题、计划步骤、挂载工作区。
+   * CLI 工具事件主壳拿不到（在 CliRunStage 的 reducer 里），所以这里留空数组——
+   * 宁可没有这一支，也不编造一个「CLI 工具调用 ×N」的假节点。
+   */
+  const pointsBoard = useMemo(
+    () =>
+      buildPointsBoard({
+        conversationTitle: activeConversation?.title ?? null,
+        plan:
+          planRun?.plan !== null && planRun?.plan !== undefined
+            ? {
+                total: planRun.plan.progress.total,
+                steps: planRun.plan.steps.map((step) => ({
+                  id: step.id,
+                  action: step.action,
+                  status: step.status
+                }))
+              }
+            : null,
+        cliToolEvents: [],
+        workspaces: workspaceMounts.map((mount) => ({
+          id: mount.id,
+          name: mount.name,
+          // Primary 只看会话首位挂载，与侧栏归属规则一致
+          primary:
+            mount.id ===
+            (activeConversation?.workspaceIds?.[0] ?? activeConversation?.workspaceId ?? null)
+        }))
+      }),
+    [
+      activeConversation?.title,
+      activeConversation?.workspaceIds,
+      activeConversation?.workspaceId,
+      planRun?.plan,
+      workspaceMounts
+    ]
+  )
+  const pointRows = useMemo(
+    () => flattenTree(pointsBoard.nodes, pointsBoard.rootId),
+    [pointsBoard]
+  )
+  const pointCounts = useMemo(() => countByStatus(pointsBoard.nodes), [pointsBoard])
+
   const wakeMemories = useMemo(
     () => matchActiveMemories(loadMemories(), boundAssistant?.id ?? null, null, draft),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2288,58 +2344,154 @@ export default function ChatPanel() {
 
       <Overridable
         name="chat.inspector"
-        fallback={Inspector}
+        fallback={RightContextPanel}
         props={{
-        tab: inspTab,
-        onTab: (next: InspectorTab) => {
-          setInspTab(next)
-          // 离开智能体页就丢掉定位，并收起这个上下文 tab
-          if (next !== 'agent') {
-            setAgentTabOpen(false)
-            setAgentFocus(null)
-          }
-        },
-        agentTabOpen,
-        collapsed: inspCollapsed,
-        conversationTitle: activeConversation?.title ?? null,
-        assistantName: boundAssistant?.name ?? null,
-        mode,
-        messageCount: mergedMessages.length,
-        referenceCount,
-        provider,
-        effectiveModel: activeConversation?.model ?? provider?.model ?? '',
-        effectiveMaxTokens: activeConversation?.params?.maxTokens ?? provider?.params?.maxTokens,
-        modelFromSession: (activeConversation?.model ?? '') !== '',
-        lastRunMs,
-        firstTokenMs,
-        lastUsage,
-        onOpenPlan: () => setDrawer('plan'),
-        onConfirmPlan: () => void confirmAndResume(),
-        canConfirmPlan,
-        planRun,
-        mcpConnections,
-        focusAgentId: agentFocus,
-        onAssistantsChanged: () => void refreshAssistants()
+          tab: rightTab,
+          onTab: setRightTab,
+          collapsed: inspCollapsed,
+          board: pointsBoard,
+          rows: pointRows,
+          counts: pointCounts,
+          selectedId: pointSelectedId,
+          onSelect: setPointSelectedId,
+          onOpenFullscreen: () => setBoardFullscreen(true),
+          onToggleCollapse: () => setInspCollapsed(true),
+          agentTabOpen,
+          filesContent: (
+            <>
+              {/* 文件与变更：完整承接原有内容，零功能丢失 */}
+              <div className="rp-files-actions">
+                <button
+                  className="rp-btn"
+                  type="button"
+                  onClick={() => setDrawer('workspace')}
+                  title="打开工作区文件管理"
+                >
+                  <Icon name="folder" size={12} />
+                  工作区文件
+                </button>
+                <button
+                  className="rp-btn"
+                  type="button"
+                  onClick={() => setDrawer('plan')}
+                  title="打开计划面板"
+                >
+                  <Icon name="chart-no-axes-gantt" size={12} />
+                  计划面板
+                </button>
+                <button
+                  className={`rp-btn${split.enabled ? ' rp-btn--on' : ''}`}
+                  type="button"
+                  onClick={() =>
+                    setSplit((current) => {
+                      const next = toggleSplitPane(current)
+                      if (next.enabled && next.sessionId === null && conversations.length > 0) {
+                        const pick =
+                          conversations.find((conversation) => conversation.id !== activeId) ??
+                          conversations[0]
+                        return setSecondaryTarget(next, { sessionId: pick.id })
+                      }
+                      return next
+                    })
+                  }
+                  aria-pressed={split.enabled}
+                >
+                  <Icon name="panel-left" size={12} />
+                  分屏预览
+                </button>
+              </div>
+              {/* 上下文遥测：承接旧 Inspector 的「这条会话花了多少」信息 */}
+              <dl className="rp-stats">
+                <div className="rp-stat">
+                  <dt>消息</dt>
+                  <dd>{mergedMessages.length}</dd>
+                </div>
+                <div className="rp-stat">
+                  <dt>引用片段</dt>
+                  <dd>{referenceCount}</dd>
+                </div>
+                <div className="rp-stat">
+                  <dt>上一轮耗时</dt>
+                  <dd>{lastRunMs === null ? '—' : `${Math.round(lastRunMs)}ms`}</dd>
+                </div>
+                <div className="rp-stat">
+                  <dt>首字延迟</dt>
+                  <dd>{firstTokenMs === null ? '—' : `${Math.round(firstTokenMs)}ms`}</dd>
+                </div>
+                <div className="rp-stat">
+                  <dt>上一轮 token</dt>
+                  <dd>{lastUsage === null ? '—' : lastUsage.totalTokens.toLocaleString()}</dd>
+                </div>
+                <div className="rp-stat">
+                  <dt>MCP 连接</dt>
+                  <dd>{mcpConnections.length}</dd>
+                </div>
+              </dl>
+
+              {planRun?.plan ? (
+                <PlanPanel
+                  plan={planRun.plan}
+                  status={planRun.status}
+                  details={planRun.details}
+                  onClose={() => setPlanRun(null)}
+                />
+              ) : (
+                <p className="pb-empty">
+                  还没有运行中的计划。发出一个 /plan 目标，步骤会在这里逐条出现。
+                </p>
+              )}
+            </>
+          ),
+          agentContent: (
+            <Inspector
+              tab={inspTab}
+              onTab={(next: InspectorTab) => {
+                setInspTab(next)
+                if (next !== 'agent') {
+                  setAgentTabOpen(false)
+                  setAgentFocus(null)
+                }
+              }}
+              agentTabOpen={agentTabOpen}
+              collapsed={false}
+              conversationTitle={activeConversation?.title ?? null}
+              assistantName={boundAssistant?.name ?? null}
+              mode={mode}
+              messageCount={mergedMessages.length}
+              referenceCount={referenceCount}
+              provider={provider}
+              effectiveModel={activeConversation?.model ?? provider?.model ?? ''}
+              effectiveMaxTokens={
+                activeConversation?.params?.maxTokens ?? provider?.params?.maxTokens
+              }
+              modelFromSession={(activeConversation?.model ?? '') !== ''}
+              lastRunMs={lastRunMs}
+              firstTokenMs={firstTokenMs}
+              lastUsage={lastUsage}
+              onOpenPlan={() => setDrawer('plan')}
+              onConfirmPlan={() => void confirmAndResume()}
+              canConfirmPlan={canConfirmPlan}
+              planRun={planRun}
+              mcpConnections={mcpConnections}
+              focusAgentId={agentFocus}
+              onAssistantsChanged={() => void refreshAssistants()}
+            />
+          )
         }}
       />
+
       <Slot name="shell.overlay" props={{}} />
 
-      {/* 底栏：内置状态项由宿主渲染，插槽留给插件追加——没装插件时这里也不空 */}
-      <footer className="appbar">
-        <span className="appbar__item">
-          {appbarLeft({ mode: mode ?? '', busy, model: activeConversation?.model ?? provider?.model ?? '' })}
-        </span>
-        <Slot name="appbar.left" props={{ mode, busy }} />
-        <span className="appbar__spacer" />
-        <Slot name="appbar.right" props={{}} />
-        <span className="appbar__item appbar__item--right">
-          <BrandLogo variant="mark" size={12} className="appbar__brand" theme={theme} />
-          {appbarRight({
-            sessionCount: conversations.length,
-            version: `Electron ${window.pointstudio.electronVersion}`
-          })}
-        </span>
-      </footer>
+      {/* 全屏 Points Board：覆盖中+右栏 */}
+      {boardFullscreen ? (
+        <PointsBoardFullscreen
+          board={pointsBoard}
+          rows={pointRows}
+          selectedId={pointSelectedId}
+          onSelect={setPointSelectedId}
+          onClose={() => setBoardFullscreen(false)}
+        />
+      ) : null}
 
       {settingsOpen ? <SettingsPage onClose={() => setSettingsOpen(false)} /> : null}
 
