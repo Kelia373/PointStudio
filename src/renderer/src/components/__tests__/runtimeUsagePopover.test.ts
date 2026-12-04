@@ -124,6 +124,42 @@ test('浮层打开时才拉官方用量与账本，且单路失败不拖垮其�
   assert.match(statusbar, /filter\(\(account\) => account\.hasKey\)/, '只对已配置 Key 的账号拉取用量')
 })
 
+test('P1-2 刷新是完整链路：先重拉快照，再按新账户列表拉用量', () => {
+  // 只刷用量的话，用户在设置页新增 / 删除 Key 后点刷新不会有任何变化。
+  assert.match(
+    statusbar,
+    /const refreshAll = useCallback\(async \(\): Promise<void> => \{[\s\S]*?await loadSnapshot\(\)/,
+    'refreshAll 必须先在锁内重拉三路快照'
+  )
+
+  const body = /const refreshAll = useCallback\(\s*async \(\): Promise<void> => \{([\s\S]*?)\n  \}, \[loadSnapshot\]\)/.exec(
+    statusbar
+  )?.[1]
+  assert.ok(body !== undefined, '必须能定位 refreshAll 的实现')
+
+  // 顺序：快照 → 用量 → 账本。反了就是拿旧列表去拉新数据。
+  const snapshotAt = body.indexOf('await loadSnapshot()')
+  const usageAt = body.indexOf('providers.fetchUsage(')
+  const ledgerAt = body.indexOf("readLedger('today')")
+  assert.ok(snapshotAt !== -1 && usageAt !== -1 && ledgerAt !== -1, '三路都必须出现在 refreshAll 内')
+  assert.ok(snapshotAt < usageAt, '快照必须在拉用量之前')
+  assert.ok(usageAt < ledgerAt, '用量在账本之前（保持既有顺序，便于阅读日志）')
+
+  // 拉用量必须用快照返回值，而不是闭包里的旧 accounts
+  assert.match(body, /const list = await loadSnapshot\(\)/, '必须接住快照返回的账户列表')
+  assert.match(body, /list\.filter\(\(account\) => account\.hasKey\)/, '必须按快照返回的新列表筛 Key')
+
+  // 两个入口共用同一条链路：打开浮层与点刷新
+  assert.match(statusbar, /onRefresh=\{\(\) => void refreshAll\(\)\}/, '刷新按钮必须走 refreshAll')
+  assert.match(statusbar, /await refreshAll\(\)/, '打开浮层也必须走同一条 refreshAll')
+  // 半程入口不许再暴露出去
+  assert.equal(
+    /refreshUsage/.test(statusbar),
+    false,
+    '不该再有只拉用量的半程入口：它正是这个缺陷的来源'
+  )
+})
+
 test('多账号切换真实调用 antigravity.switchProfile，并带防连点态', () => {
   assert.match(
     popover,
@@ -144,6 +180,28 @@ test('详情浮层的关闭是 220ms 延迟，移入副浮层立刻取消', () =
   assert.match(popover, /onMouseEnter=\{clearCloseTimer\}/, '移入副浮层必须立刻取消关闭')
   // 定时器要在卸载时清掉：否则组件走了还会 setState
   assert.match(popover, /useEffect\(\(\) => clearCloseTimer, \[clearCloseTimer\]\)/, '卸载必须清理关闭定时器')
+})
+
+test('P1-1 跨卡片悬停不会让副浮层凭空消失：measureFlyout 必须先取消待关闭定时器', () => {
+  // 卡片 A 的 onMouseLeave 排了 220ms 关闭任务；鼠标移到卡片 B 时
+  // B 的 onMouseEnter 会调 measureFlyout。这里漏清定时器，
+  // 220ms 后 A 留下的任务就会把正在悬停的副浮层关掉。
+  const body = /const measureFlyout = useCallback\(\s*\([\s\S]*?\n  \)/.exec(popover)?.[0] ?? ''
+  assert.notEqual(body, '', '必须能定位 measureFlyout 的实现')
+  assert.match(body, /clearCloseTimer\(\)/, 'measureFlyout 必须先调用 clearCloseTimer()')
+  // 清定时器要在设置新卡片之前：顺序反了就白清
+  assert.ok(
+    body.indexOf('clearCloseTimer()') < body.indexOf('setOpenCardId('),
+    'clearCloseTimer() 必须排在 setOpenCardId 之前'
+  )
+  // useCallback 的依赖表里必须有 clearCloseTimer，否则闭包会拿到旧引用。
+  // 注意：measureFlyout 体内有注释含 `}`，所以不能靠截取函数体来判断依赖行，
+  // 直接对整份源码断言这条依赖声明。
+  assert.match(
+    popover,
+    /\n    \[clearCloseTimer\]\n  \)/,
+    'measureFlyout 的依赖必须包含 clearCloseTimer'
+  )
 })
 
 test('副浮层 left 做视口夹取，窄屏不会跑到屏幕外', () => {
@@ -203,6 +261,47 @@ test('没有真实配额时渲染说明文字而不是进度条', () => {
   assert.match(popover, /card\.barPercent === null \? \(/, '必须对 barPercent 为 null 单独分支')
   assert.match(popover, /className="rt-honest"/, '空配额分支必须渲染说明文字')
   assert.match(popover, /绝不画进度条|只给一行说明|没有真实配额/, '源码里必须写清这条纪律（防止后来者顺手补一条）')
+})
+
+test('P1-3 无配额但有子指标时，主浮层仍要渲染 subChips（不能只留一句脚注）', () => {
+  const body = /<div className="rt-detail-body">([\s\S]*?)\n              <\/div>/.exec(popover)?.[1]
+  assert.ok(body !== undefined, '必须能定位 rt-detail-body')
+
+  // 「有条」和「没条」两条分支都要有 subChips：余额型正是没条但子指标最多的那种
+  const chipBlocks = body.match(/className="rt-sub-chips"/g) ?? []
+  assert.ok(
+    chipBlocks.length >= 2,
+    `没有配额条时也要渲染子指标胶囊（当前只有 ${chipBlocks.length} 处 rt-sub-chips）`
+  )
+  // 条件是「subChips 非空」，而不是无脑渲染空容器
+  assert.match(body, /card\.subChips\.length > 0 \? \(/, '无条分支必须先判 subChips 是否为空')
+  assert.match(body, /card\.subChips\.length > 0 \? \([\s\S]*?rt-detail-foot/, '有子指标时渲染 rt-detail-foot')
+  // 兜底仍然是那一行说明，不能两条都没有
+  assert.match(body, /: \(\s*<div className="rt-honest">/, '无子指标时才退回 rt-honest 说明')
+})
+
+test('P1-3 副浮层的活跃账号卡不能是空壳：无配额条时渲染余额摘要', () => {
+  const card = /<div className="rf-active-card elevated-card">([\s\S]*?)\n              <\/div>/.exec(
+    popover
+  )?.[1]
+  assert.ok(card !== undefined, '必须能定位 rf-active-card')
+
+  // 余额型通道 quotas 为空、honestNotice 也是 null，
+  // 若只渲染账号标识，这张卡就是空壳：余额主值 / 脚注 / 赠金充值全丢。
+  assert.match(card, /className="rf-summary"/, '无配额条时必须渲染 rf-summary 摘要块')
+  assert.match(card, /\{card\.heroText\}/, '摘要块必须展示真实主值（余额总额）')
+  assert.match(card, /\{card\.footLeft\}/, '摘要块必须展示脚注（今日消耗等）')
+  assert.match(card, /rf-summary-chips[\s\S]*?rt-sub-chip/, '摘要块必须渲染 subChips 明细')
+  // 摘要块与进度条是互斥的：有条时不该再叠一层摘要
+  assert.match(card, /card\.quotas\.length > 0 \? \(/, '必须先判 quotas 是否为空')
+})
+
+test('rf-summary 样式存在且零裸色值（主浮层与副浮层共用语义 token）', () => {
+  for (const selector of ['.rf-summary', '.rf-summary-head', '.rf-summary-value', '.rf-summary-chips']) {
+    const decl = block(appCss, selector)
+    assert.equal(/#[0-9a-fA-F]{3,8}\b|\brgba?\(/.test(decl), false, `${selector} 出现了裸色值`)
+    assert.equal(/\b\d+ms\b/.test(decl), false, `${selector} 出现了裸毫秒`)
+  }
 })
 
 test('浮层组件不 import 任何 Orca 路径', () => {
