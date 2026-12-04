@@ -215,14 +215,36 @@ export class AntigravityService {
     return this.config
   }
 
-  private async saveConfig(next: StoredConfig): Promise<void> {
+  /**
+   * 写盘串行化。
+   *
+   * 两个 IPC 调用可能同时改配置（比如「退出登录」与推进中的登录收尾）。
+   * 共用同一个 `.tmp` 路径时，先 rename 走的那次会把临时文件拿走，
+   * 后一次 rename 就 ENOENT——用户看到的是「改设置偶发失败」。
+   * 所以：临时文件名带序列号，且写盘排队执行。
+   */
+  private saveChain: Promise<void> = Promise.resolve()
+  private saveSeq = 0
+
+  private saveConfig(next: StoredConfig): Promise<void> {
     this.config = next
+    const payload = `${JSON.stringify(next, null, 2)}\n`
+    this.saveSeq += 1
+    const temp = `${this.configPath}.${this.saveSeq}.tmp`
     const dir = join(this.deps.userDataDir, 'antigravity')
-    await mkdir(dir, { recursive: true })
-    // 先写临时文件再 rename：配置文件被截断会让所有账号一起「消失」。
-    const temp = `${this.configPath}.tmp`
-    await writeFile(temp, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
-    await rename(temp, this.configPath)
+
+    const task = this.saveChain
+      .catch(() => undefined)
+      .then(async () => {
+        await mkdir(dir, { recursive: true })
+        // 先写临时文件再 rename：配置文件被截断会让所有账号一起「消失」。
+        await writeFile(temp, payload, 'utf8')
+        await rename(temp, this.configPath)
+      })
+
+    // 链上只保留「完成信号」，失败由调用方 await 自己的那一棒决定。
+    this.saveChain = task.catch(() => undefined)
+    return task
   }
 
   // ---------------------------------------------------------------- 运行时
@@ -899,28 +921,39 @@ export class AntigravityService {
     this.stopFlowTimer()
     this.teardownClient()
     const now = this.deps.now()
-    const config = await this.loadConfig()
+    const email = extra.email ?? profile.email
+    const planLabel = extra.planLabel ?? profile.planLabel
+
+    // 与 applyFailure 同一条纪律：状态先切（同步可见），落盘在后台。
+    this.setFlow(transitionAuthFlow(this.flow, { type: 'signed-in', email, planLabel }, now))
+
     const nextProfile: StoredProfile = {
       ...profile,
       signedIn: true,
-      email: extra.email ?? profile.email,
-      planLabel: extra.planLabel ?? profile.planLabel,
+      email,
+      planLabel,
       lastVerifiedAt: now,
       lastError: null,
       updatedAt: now
     }
-    await this.saveConfig({
-      ...config,
-      activeProfileId: profile.id,
-      profiles: config.profiles.map((item) => (item.id === profile.id ? nextProfile : item))
-    })
-    if (extra.email) {
-      const bundle = await this.secrets.read(profile.id)
-      // 邮箱是展示用的元数据，但和 token 放一起更省一次读写；不含敏感信息。
-      await this.secrets.write(profile.id, { ...(bundle ?? {}), email: extra.email })
-    }
-    this.setFlow(transitionAuthFlow(this.flow, { type: 'signed-in', email: extra.email, planLabel: extra.planLabel }, now))
-    this.emitStatus()
+    void this.loadConfig()
+      .then((config) =>
+        this.saveConfig({
+          ...config,
+          activeProfileId: profile.id,
+          profiles: config.profiles.map((item) => (item.id === profile.id ? nextProfile : item))
+        })
+      )
+      .then(async () => {
+        if (!email) {
+          return
+        }
+        const bundle = await this.secrets.read(profile.id)
+        // 邮箱是展示用的元数据，但和 token 放一起更省一次读写；不含敏感信息。
+        await this.secrets.write(profile.id, { ...(bundle ?? {}), email })
+      })
+      .then(() => this.emitStatus())
+      .catch(() => undefined)
   }
 
   private applyFailure(profile: StoredProfile, message: string, killClient: boolean): void {
@@ -929,16 +962,21 @@ export class AntigravityService {
       this.teardownClient()
     }
     const now = this.deps.now()
-    void this.loadConfig().then(async (config) => {
-      await this.saveConfig({
-        ...config,
-        profiles: config.profiles.map((item) =>
-          item.id === profile.id ? { ...item, lastError: message, updatedAt: now } : item
-        )
-      })
-      this.setFlow(transitionAuthFlow(this.flow, { type: 'failed', message }, now))
-      this.emitStatus()
-    })
+    // 状态先切（同步、立即对 status() 可见），落盘是后台的附带动作。
+    // 先落盘再切状态会让「刚失败的操作」在几十毫秒内仍显示旧阶段，
+    // 调用方（与单测）看到的就是「怎么还没失败」——CI 上就是这样翻的。
+    this.setFlow(transitionAuthFlow(this.flow, { type: 'failed', message }, now))
+    void this.loadConfig()
+      .then((config) =>
+        this.saveConfig({
+          ...config,
+          profiles: config.profiles.map((item) =>
+            item.id === profile.id ? { ...item, lastError: message, updatedAt: now } : item
+          )
+        })
+      )
+      .then(() => this.emitStatus())
+      .catch(() => undefined)
   }
 
   /**
