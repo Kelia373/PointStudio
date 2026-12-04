@@ -46,7 +46,7 @@ export default function HandoffPill({
         type="button"
         disabled={!onOpenInSplit}
         onClick={onOpenInSplit}
-        title="在右侧分屏查看完整交接单与任务链"
+        title="在副画布查看完整交接单与任务链"
       >
         <Icon name="square-arrow-right" size={12} />
         右屏盯盘

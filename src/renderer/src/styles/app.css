@@ -99,7 +99,8 @@ select:focus {
 
    旧壳是「52px 品牌条 + 28px 底栏」两行：品牌条横跨左栏与中栏，底栏贯穿全宽。
    新壳把这三段压进一行顶栏，下面直接是三栏并排——少一层嵌套，也少一次
-   grid 重排。代价是原来分散在两处的信息要搬：底栏的模式徽标进了顶栏右段。 */
+   grid 重排。顶栏右段只留换肤：原先承接自底栏的状态信息已分散到左栏运行态
+   标签与右栏「文件与变更」的遥测里。 */
 
 .app {
   display: flex;
@@ -169,10 +170,14 @@ select:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-2);
-  padding: 0 var(--sp-3);
+  gap: 0;
+  /* 左右 padding 必须为 0：左段要整格对齐下面的 .side，多 1px 就错位 */
+  padding: 0;
   background: var(--bg-inset);
-  border-bottom: 1px solid var(--border);
+  /* 底边线用 inset 阴影而不是 border：这样子元素（激活页签）能盖住它，
+     页签下沿与主画布无缝衔接；用 border 的话它永远在内容和子元素之上。 */
+  border-bottom: none;
+  box-shadow: inset 0 -1px 0 var(--border);
   white-space: nowrap;
   overflow: hidden;
   position: relative;
@@ -190,21 +195,153 @@ select:focus {
   min-width: 0;
 }
 
+/* 左段 = 左栏的「顶格替身」：宽度绑定 --side-w，右边界与下方 .side 像素级对齐，
+   于是中段的最左端天然落在主画布左边界上。
+   盒模型是 border-box：右分隔边算在 --side-w 之内，与 .side 的 border-right 同宽。 */
 .tb-left {
-  flex: 0 1 auto;
+  flex: none;
+  width: var(--side-w);
+  min-width: var(--side-w);
+  height: 100%;
+  padding: 0 var(--sp-3);
+  border-right: 1px solid var(--border);
   overflow: hidden;
+  transition: width var(--dur-panel) var(--ease-out),
+    min-width var(--dur-panel) var(--ease-out), padding var(--dur-panel) var(--ease-out),
+    border-color var(--dur-toggle);
+}
+
+/* 左栏折叠：左段同步收成只装得下品牌标 + 折叠钮的紧凑宽度 */
+.titlebar--side-collapsed .tb-left {
+  width: auto;
+  min-width: 0;
+  padding: 0 var(--sp-2);
+  border-right-color: transparent;
 }
 
 .tb-center {
   flex: 1 1 auto;
-  justify-content: center;
-  overflow: hidden;
+  /* 浏览器页签：从主画布左边界起排，底部贴着底轨 */
+  justify-content: flex-start;
+  align-items: flex-end;
+  gap: 0;
+  height: 100%;
+  /* 不裁切：激活页签要向下压住顶栏的 1px 底边，才能和主画布连成一体 */
+  overflow: visible;
 }
 
 .tb-right {
   flex: 0 1 auto;
   justify-content: flex-end;
+  gap: var(--sp-1);
+  padding-right: var(--sp-3);
   overflow: hidden;
+}
+
+/* ------------------------------------------------------------ 浏览器式会话页签 */
+
+.tb-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  flex: 0 1 auto;
+  height: 100%;
+  min-width: 0;
+  /* 页签多时横向滚动，不换行、不压缩主画布边界 */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.tb-tabs::-webkit-scrollbar {
+  height: 0;
+}
+
+.tb-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex: none;
+  max-width: 200px;
+  /* 顶栏 42px，页签 32px：下沿留出 1px 盖边距后仍不出画布 */
+  height: 32px;
+  padding: 0 var(--sp-1) 0 var(--sp-3);
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: var(--rad-ctl) var(--rad-ctl) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  transition: background var(--dur-hover) var(--ease-out),
+    color var(--dur-hover) var(--ease-out);
+}
+
+.tb-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text-2);
+}
+
+/* 激活页签：与主画布同底色、上左右描边、下沿盖住底轨线，视觉上与画布连成一体 */
+.tb-tab.is-active {
+  background: var(--bg);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.tb-tab__label {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  color: inherit;
+  font-size: inherit;
+}
+
+.tb-tab__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tb-tab__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--rad-xs);
+  color: var(--text-muted);
+  opacity: 0;
+  transition: background var(--dur-hover), color var(--dur-hover), opacity var(--dur-hover);
+}
+
+/* 单页签也允许关闭：不靠 hover 藏功能，只是默认淡一些 */
+.tb-tab:hover .tb-tab__close,
+.tb-tab.is-active .tb-tab__close {
+  opacity: 1;
+}
+
+.tb-tab__close:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.tb-tab-new {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0 var(--sp-2) 4px var(--sp-1);
+  border-radius: var(--rad-xs);
+  color: var(--text-muted);
+  transition: background var(--dur-hover), color var(--dur-hover);
+}
+
+.tb-tab-new:hover {
+  background: var(--bg-hover);
+  color: var(--text);
 }
 
 .brand-mark {
@@ -241,51 +378,7 @@ select:focus {
   color: var(--text);
 }
 
-.tb-divider {
-  width: 1px;
-  height: 14px;
-  flex: none;
-  background: var(--border-strong);
-}
-
-.tb-icon-accent {
-  color: var(--accent);
-}
-
-/* 多工作区 Pill：Primary 主仓名 + 只读附挂数 */
-.workspace-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 var(--sp-2);
-  flex: none;
-  border-radius: var(--rad-xs);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-size: var(--fs-sm);
-  transition: background var(--dur-2), border-color var(--dur-2);
-  min-width: 0;
-}
-
-.workspace-pill:hover {
-  background: var(--surface-2);
-  border-color: var(--border-strong);
-}
-
-.ws-name {
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ws-role {
-  color: var(--text-3);
-  font-size: var(--fs-xs);
-}
-
+/* 只读徽标：右栏「设置」里的附挂仓与 Points Board 的本地视图提示共用 */
 .ro-badge {
   flex: none;
   padding: 1px 5px;
@@ -297,53 +390,8 @@ select:focus {
   font-size: var(--fs-xs);
 }
 
-/* 中段：会话标题 + 锁定模型徽标 */
-.session-title {
-  margin: 0;
-  max-width: 320px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-md);
-  font-weight: 600;
-  color: var(--text);
-}
-
-.agent-lock-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 var(--sp-2);
-  flex: none;
-  border-radius: var(--rad-pill);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  font-size: var(--fs-xs);
-  color: var(--text-2);
-}
-
-.lock-ic {
-  color: var(--text-3);
-}
-
-.tb-agent-name {
-  color: var(--text);
-  font-weight: 500;
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.model-name {
-  font-family: var(--mono);
-  color: var(--text-3);
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* 状态点：green 运行中 / amber 待审批 / idle 空闲 */
+/* 状态点：green 运行中 / amber 待审批 / idle 空闲。
+   顶栏不再显示它，但左栏运行时标签与 Step Rail 仍在用。 */
 .status-dot {
   width: 7px;
   height: 7px;
@@ -380,49 +428,8 @@ select:focus {
   }
 }
 
-/* 右段：模式徽标（承接自旧底栏） */
-.mode-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  height: 24px;
-  padding: 0 var(--sp-2);
-  flex: none;
-  border-radius: var(--rad-pill);
-  border: 1px solid var(--border);
-  color: var(--text-3);
-  font-size: var(--fs-xs);
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mode-chip--live {
-  color: var(--text);
-  border-color: var(--border-strong);
-}
-
-.mode-chip__dot {
-  width: 5px;
-  height: 5px;
-  flex: none;
-  border-radius: var(--rad-pill);
-  background: var(--glyph-faint);
-}
-
-.mode-chip--live .mode-chip__dot {
-  background: var(--accent);
-}
-
-.telemetry-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  flex: none;
-  color: var(--text-3);
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-}
+/* 右段曾经有模式徽标 / 耗时胶囊（承接旧底栏）。顶栏极简化后它们全部撤掉：
+   底栏信息改由左栏运行态标签与右栏「文件与变更」的遥测承接。 */
 
 .side__search {
   display: flex;
@@ -1116,81 +1123,6 @@ select:focus {
   font-size: var(--fs-sm);
 }
 
-/* ------------------------------------------------------------ 顶栏 Agent 切换 */
-
-/* 中段徽标里的 Agent 名现在可点：切换接管本轮的 Agent。
-   原派发胶囊会再显示一遍名字与项目名，两套名称把右段挤爆。 */
-.tb-agent-switch {
-  color: var(--text);
-  font-weight: 500;
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  border-radius: var(--rad-xs);
-  padding: 0 2px;
-  transition: background var(--dur-2), color var(--dur-2);
-}
-
-.tb-agent-switch:hover {
-  background: var(--surface-3);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.agent-switch-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-}
-
-/* 菜单挂在顶栏下方：left 与顶栏内边距对齐，不做居中（居中的浮层在小窗口会飘） */
-.agent-switch {
-  position: fixed;
-  top: calc(var(--titlebar-h) + 2px);
-  left: var(--sp-3);
-  z-index: 41;
-  min-width: 200px;
-  max-width: 300px;
-  max-height: 320px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: var(--sp-1);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--rad-card);
-  background: var(--surface);
-  box-shadow: var(--shadow-pop);
-}
-
-.agent-switch__title {
-  padding: var(--sp-1) var(--sp-2);
-  color: var(--text-3);
-  font-size: var(--fs-xs);
-}
-
-.agent-switch__item {
-  padding: var(--sp-2) var(--sp-2);
-  border-radius: var(--rad-xs);
-  text-align: left;
-  color: var(--text-2);
-  font-size: var(--fs-md);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.agent-switch__item:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-
-.agent-switch__item.is-on {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-
 /* ------------------------------------------------------------ 右栏 Points Board */
 
 .right-panel {
@@ -1229,13 +1161,21 @@ select:focus {
 }
 
 .segmented-tabs {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   padding: 2px;
   border-radius: var(--rad-ctl);
   background: var(--surface);
   border: 1px solid var(--border);
-  flex-shrink: 0;
+  /* 三分段 + 智能体按需出现：窄窗口下允许横向滚动，而不是把图标按钮挤出去 */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.segmented-tabs::-webkit-scrollbar {
+  height: 0;
 }
 
 .seg-tab {
@@ -1246,6 +1186,7 @@ select:focus {
   font-weight: 500;
   color: var(--text-3);
   white-space: nowrap;
+  flex: none;
   transition: background var(--dur-2), color var(--dur-2);
 }
 
@@ -1473,6 +1414,125 @@ select:focus {
   color: var(--accent);
 }
 
+.rp-btn--compact {
+  height: 20px;
+  padding: 0 var(--sp-1);
+}
+
+/* 「设置」Tab：工作区挂载（Primary 读写 + 只读附挂）与会话操作 */
+.rp-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-3);
+  margin-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.rp-section:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
+}
+
+.rp-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.rp-section__title {
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.rp-mount-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rp-mount {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--rad-xs);
+  background: var(--surface);
+  font-size: var(--fs-xs);
+  min-width: 0;
+}
+
+.rp-mount__role {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: var(--rad-xs);
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-family: var(--mono);
+}
+
+.rp-mount__role--primary {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.rp-mount__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.rp-mount__mode {
+  flex: none;
+  color: var(--text-3);
+}
+
+.rp-hint {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  line-height: 1.7;
+}
+
+.rp-agent-pick {
+  width: 100%;
+  height: 26px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--rad-xs);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background var(--dur-hover), color var(--dur-hover),
+    border-color var(--dur-hover);
+}
+
+.rp-agent-pick:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.rp-agent-pick.is-on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .rp-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1507,14 +1567,18 @@ select:focus {
   white-space: nowrap;
 }
 
-/* ------------------------------------------------------------ 全屏架构树 */
+/* ------------------------------------------------------------ Points Board 画布视图 */
 
+/* 画布级占用：不再 position: fixed 盖住整个窗口，而是填满所在画布。
+   主画布只显示它时左右侧边栏照常可见；副画布显示它时主画布对话不动。 */
 .fs-board {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
+  position: relative;
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
   background: var(--bg);
 }
 
@@ -3614,9 +3678,10 @@ select:focus {
   white-space: nowrap;
 }
 
-/* ------------------------------------------------------------ 主舞台分屏 */
+/* ------------------------------------------------------------ 主副画布 */
 
-/* 单屏时 .pane 填满 .main；分屏时 .main 变网格，左右各占一格，中间 1px 分隔条。 */
+/* 单画布时 .pane 填满 .main；开副画布时 .main 变网格，主画布与副画布各占一格，
+   中间 1px 分隔条。命名统一为「主副画布」：左 = .pane--main，右 = .secondary。 */
 .pane {
   flex: 1;
   min-width: 0;
@@ -3657,6 +3722,58 @@ select:focus {
   background: var(--line-strong);
 }
 
+/* 画布级动作条：主画布 .canvas-bar 与副画布 .secondary__bar 共用 --canvas-bar-h，
+   两张画布的工具栏永远齐平。 */
+.canvas-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: var(--canvas-bar-h);
+  flex: none;
+  padding: 0 var(--sp-2);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-inset);
+}
+
+.canvas-bar__name {
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.canvas-bar__spacer {
+  flex: 1;
+  min-width: var(--sp-1);
+}
+
+.canvas-bar__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex: none;
+  height: 22px;
+  padding: 0 var(--sp-2);
+  border: 1px solid transparent;
+  border-radius: var(--rad-xs);
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  transition: background var(--dur-hover), color var(--dur-hover),
+    border-color var(--dur-hover);
+}
+
+.canvas-bar__btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.canvas-bar__btn.is-on {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
 /* ------------------------------------------------------------ 副画布 */
 
 .secondary {
@@ -3672,10 +3789,11 @@ select:focus {
   display: flex;
   align-items: center;
   gap: var(--sp-1);
-  height: 34px;
+  height: var(--canvas-bar-h);
   flex: none;
   padding: 0 var(--sp-2);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-inset);
 }
 
 .secondary__select {
@@ -3746,6 +3864,13 @@ select:focus {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
+}
+
+/* Points Board 自己带工具条与内边距，宿主不再补一圈留白 */
+.secondary__body--flush {
+  padding: 0;
+  overflow: hidden;
+  gap: 0;
 }
 
 .secondary__empty {
@@ -7218,45 +7343,8 @@ select:focus {
 
 /* ------------------------------------------------------------ Command Code CLI 执行流 */
 
-/* 中栏顶部「对话 / CLI」并列切换：等宽两格，选中态靠底色与字重，不靠边框 */
-.stage-tabs {
-  display: flex;
-  gap: 2px;
-  flex: none;
-  height: 28px;
-  /* 贴着消息流顶部居中，不抢顶栏的注意力 */
-  margin: var(--sp-2) auto 0;
-  max-width: var(--content-w, 720px);
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: var(--rad-pill);
-  background: var(--panel-2);
-}
-
-.stage-tabs__item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: 0 var(--sp-3);
-  border-radius: var(--rad-pill);
-  color: var(--fg-3);
-  font-size: var(--fs-xs);
-  white-space: nowrap;
-  transition: background var(--dur-2), color var(--dur-2);
-}
-
-.stage-tabs__item:hover {
-  color: var(--fg);
-}
-
-.stage-tabs__item.is-on {
-  background: var(--raise);
-  color: var(--fg);
-}
-
-.stage-tabs__item:disabled {
-  opacity: 0.42;
-}
+/* 「对话 / CLI」顶栏切换已随 stageMode 一起剥离，样式一并撤掉。
+   CLI 面板（CliRunStage）保留在仓内，等终端集成进画布时再复用。 */
 
 /* 舞台：运行条 / 事件流 / 终端 / 输入栏，纵向四段 */
 .cli {
@@ -7663,7 +7751,7 @@ select:focus {
   gap: var(--sp-1);
 }
 
-/* 舞台容器：对话与 CLI 各占一层，靠 hidden 切换，卸载会丢状态 */
+/* 舞台容器：主画布对话流的纵向层（原先还有 CLI 一层，随 stageMode 剥离一并移除） */
 .stage {
   display: flex;
   flex-direction: column;
@@ -7672,56 +7760,5 @@ select:focus {
   min-height: 0;
 }
 
-.stage[hidden] {
-  display: none;
-}
-
-/* 开发期外观快切：三个色盘圆点 + 光效下拉。正式构建里整段不渲染 */
-.appearance-debug {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  flex: none;
-  padding: 0 var(--sp-1);
-  height: 26px;
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--rad-pill);
-}
-
-.appearance-debug__dot {
-  width: 12px;
-  height: 12px;
-  border-radius: var(--rad-pill);
-  border: 1px solid var(--line-strong);
-  transition: transform var(--dur-1) var(--ease-out);
-}
-
-.appearance-debug__dot:hover {
-  transform: scale(1.15);
-}
-
-.appearance-debug__dot.is-on {
-  outline: 1.5px solid var(--fg);
-  outline-offset: 1px;
-}
-
-.appearance-debug__dot--iris {
-  background: #9e8cfc;
-}
-
-.appearance-debug__dot--cobalt {
-  background: #64b5ff;
-}
-
-.appearance-debug__dot--teal {
-  background: #3fd9c4;
-}
-
-.appearance-debug__pick {
-  height: 20px;
-  padding: 0 var(--sp-1);
-  border: 1px solid var(--line);
-  border-radius: var(--rad-xs);
-  font-size: var(--fs-xs);
-  color: var(--fg-2);
-}
+/* 开发期外观快切（三个色盘圆点 + 光效下拉）随顶栏极简化一并撤掉：
+   外观调试改走「设置 → 外观」，正式构建与开发构建都只剩这一条路径。 */

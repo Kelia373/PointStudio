@@ -20,6 +20,9 @@
   --side-w: 260px;
   /* 顶栏：42px 单行统一顶栏（Design §6），替代旧的 52px 品牌条 + 28px 底栏 */
   --titlebar-h: 42px;
+  /* 画布顶部轻量条：主画布 .canvas-bar 与副画布 .secondary__bar 共用同一高度，
+     两张画布的工具栏永远齐平 */
+  --canvas-bar-h: 34px;
   /* 左栏可拖拽区间 */
   --side-min: 200px;
   --side-max: 360px;
@@ -327,6 +330,11 @@ html[data-theme='light'] {
   --danger: var(--red);
   --warn: var(--amber);
   --ok: var(--green);
+
+  /* 设计规格用名 → 仓库既有语义 token 的别名。
+     只加名字，不新造色值：换肤仍然只有一处真相。 */
+  --bg-hover: var(--surface-2);
+  --text-muted: var(--text-3);
 }
 
 /* ------------------------------------------------------------ 6. 减少动效

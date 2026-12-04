@@ -42,12 +42,10 @@ import Annotate from './Annotate'
 import AgentCreateDialog from './AgentCreateDialog'
 import MemoryWakeBar from './MemoryWakeBar'
 import PlanLens from './PlanLens'
-import RouteBadge from './RouteBadge'
 import ModelPickerPopover from './ModelPickerPopover'
 import ProviderLogo from './ProviderLogo'
 import { estimateDifficulty, nextEscalation, planRoute } from '../lib/pandaRouter'
 import { loadMemories, matchActiveMemories } from '../lib/memorySpark'
-import { appbarLeft } from '../lib/appbarStatus'
 import { copyAgentName, uniqueAgentName, type AgentClipPayload } from '../lib/agentClipboard'
 import { downloadText, exportFileName } from '../lib/exportFile'
 import {
@@ -56,7 +54,7 @@ import {
   parseModelServicesState,
   providerDisplayName
 } from '../lib/modelServices'
-import { CHAT_PAGE, pageAfterSessionPick, pageTitleOf } from '../lib/pageNav'
+import { CHAT_PAGE, pageAfterSessionPick } from '../lib/pageNav'
 import {
   EFFORT_SHORT_LABEL,
   resolveConversationComposerPolicy,
@@ -83,13 +81,24 @@ import {
   SPLIT_DEFAULT_RATIO,
   SPLIT_MARKDOWN_KEY,
   SPLIT_STORAGE_KEY,
+  closeCanvasBoard,
+  openPointsBoardInCanvas,
   parseSplitState,
   reconcileSplitSession,
   setSecondaryTarget,
   setSplitRatio,
-  toggleSplitPane,
+  toggleSecondaryCanvas,
+  type CanvasBoardState,
   type SplitPaneState
 } from '../lib/splitView'
+import {
+  closeTab,
+  loadTabsState,
+  openTab,
+  reconcileTabs,
+  saveTabsState,
+  type WorkspaceTabsState
+} from '../lib/workspaceTabs'
 import type { RouteDecisionDto, HandoffEnvelopeDto } from '../../../shared/types/ipc.ts'
 import Composer from './Composer'
 import EmptyState from './EmptyState'
@@ -101,7 +110,6 @@ import PlanPanel from './PlanPanel'
 import SettingsPanel from './SettingsPanel'
 import Sidebar from './Sidebar'
 import WorkspacePanel from './WorkspacePanel'
-import CliRunStage from './CliRunStage'
 import StepRail from './StepRail'
 import WorkbenchTopbar from './WorkbenchTopbar'
 import RightContextPanel, { type RightPanelTab } from './RightContextPanel'
@@ -124,14 +132,6 @@ import {
 
 type Drawer = 'settings' | 'workspace' | 'plan' | null
 type Theme = ThemeMode
-
-/**
- * 中栏模式：对话流 / CLI 执行流。
- *
- * 两个模式各自持有状态，切换只隐藏不卸载——CLI 进程还在跑的时候切去看对话，
- * 回来必须还是同一份输出与工具事件；卸载组件等于把订阅和本地状态一起丢掉。
- */
-type StageMode = 'chat' | 'cli'
 
 const HANDOFF_STORAGE_KEY = 'pointstudio.handoffs'
 
@@ -242,8 +242,6 @@ export default function ChatPanel() {
   // 助手列表是异步拉的：没加载完之前不能拿空数组去修剪小组归属
   const [assistantsLoaded, setAssistantsLoaded] = useState(false)
   const [agentDialogOpen, setAgentDialogOpen] = useState(false)
-  // 顶部 Agent 切换菜单（承接原派发胶囊的交互）
-  const [agentSwitchOpen, setAgentSwitchOpen] = useState(false)
   const [drawer, setDrawer] = useState<Drawer>(null)
   const [chunkPreview, setChunkPreview] = useState<{
     path: string
@@ -253,7 +251,7 @@ export default function ChatPanel() {
   const [planRun, setPlanRun] = useField('planRun')
   // Phase 1.5：已挂载的本地目录（Project），单一数据源供侧栏 / 顶栏 / 抽屉共用。
   const [workspaceMounts, setWorkspaceMounts] = useState<WorkspaceMountDto[]>([])
-  // 标注模式：开关就是顶栏那个按钮，注释掉就能整块移除（见下方 ANNOTATE 注释）
+  // 标注模式：开关在主画布顶部画布条上，注释掉就能整块移除（见下方 ANNOTATE 注释）
   const [annotate, setAnnotate] = useState(false)
 
   // 外壳状态
@@ -266,11 +264,10 @@ export default function ChatPanel() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   // 主舞台页面：'chat' 或注册表里的页面 id（插件页 / 内置功能页）
   const [activePage, setActivePage] = useState(CHAT_PAGE)
-  // 中栏模式：对话 / CLI。切换只隐藏不卸载，两边状态互不打断。
-  const [stageMode, setStageMode] = useState<StageMode>('chat')
-  // 全屏 Points Board：覆盖中+右栏的架构树视图（Step 3 接 PointsBoardFullscreen）
-  // Step 3 的全屏 Points Board 用它；先接住 setter 供顶栏按钮调用
-  const [boardFullscreen, setBoardFullscreen] = useState(false)
+  // 顶部浏览器式页签：开/关/激活都在 lib/workspaceTabs 的纯函数里
+  const [tabs, setTabs] = useState<WorkspaceTabsState>(() => loadTabsState(window.localStorage))
+  // 会话列表拉过一次没有：没拉到之前不能拿空数组去裁剪页签
+  const [conversationsLoaded, setConversationsLoaded] = useState(false)
   // 右栏分段 Tab 与选中节点：纯 UI 状态
   const [rightTab, setRightTab] = useState<RightPanelTab>('points')
   const [pointSelectedId, setPointSelectedId] = useState<string | null>(null)
@@ -282,8 +279,8 @@ export default function ChatPanel() {
   const [missionFilter, setMissionFilter] = useState<string | null>(null)
   // 本机交接记录：主进程还没有任务链表，先按会话存 localStorage
   const [handoffs, setHandoffs] = useState<StoredHandoff[]>(readHandoffs)
-  // 左右分屏：状态留在渲染层，只持久化形态与比例；Markdown 草稿单独存一份
-  const [split, setSplit] = useState<SplitPaneState>(() => {
+  // 主副画布：状态留在渲染层，只持久化形态与比例；Markdown 草稿单独存一份
+  const [split, setSplit] = useState<CanvasBoardState>(() => {
     const stored = parseSplitState(window.localStorage.getItem(SPLIT_STORAGE_KEY))
     return { ...stored, markdownText: window.localStorage.getItem(SPLIT_MARKDOWN_KEY) ?? '' }
   })
@@ -383,11 +380,8 @@ export default function ChatPanel() {
   }, [])
 
   /** 色盘 / 光效 / 密度：同一入口，保证落盘与投影不会漏。 */
-  const patchAppearance = useCallback((patch: Partial<AppearanceState>) => {
-    setAppearance((current) => ({ ...current, ...patch }))
-  }, [])
 
-  // 分屏形态与比例落盘；Markdown 草稿单独一个键，拖分隔条时不必反复写大段文本
+  // 画布形态与比例落盘；Markdown 草稿单独一个键，拖分隔条时不必反复写大段文本
   useEffect(() => {
     window.localStorage.setItem(SPLIT_MARKDOWN_KEY, split.markdownText)
   }, [split.markdownText])
@@ -401,7 +395,8 @@ export default function ChatPanel() {
         sessionId: split.sessionId,
         pageId: split.pageId,
         traceMissionId: split.traceMissionId,
-        ratio: split.ratio
+        ratio: split.ratio,
+        primaryBoardOpen: split.primaryBoardOpen
       })
     )
   }, [
@@ -410,8 +405,14 @@ export default function ChatPanel() {
     split.sessionId,
     split.pageId,
     split.traceMissionId,
-    split.ratio
+    split.ratio,
+    split.primaryBoardOpen
   ])
+
+  // 页签落盘：只存 id 与激活项，标题每次都从会话列表取，改名后不会残留旧名
+  useEffect(() => {
+    saveTabsState(tabs, window.localStorage)
+  }, [tabs])
 
   useEffect(() => {
     window.localStorage.setItem(
@@ -426,9 +427,34 @@ export default function ChatPanel() {
     setSplit((current) => reconcileSplitSession(current, conversations, activeId))
   }, [conversations, activeId])
 
+  // 会话被删 → 同步剔除对应页签；这条只做剔除，不新增。
+  // 必须等会话列表真的拉过一次再裁剪：首帧 conversations 是空数组，
+  // 直接裁剪会把从 localStorage 恢复的页签全部抹掉（刷新后页签全没了）。
+  useEffect(() => {
+    if (!conversationsLoaded) {
+      return
+    }
+    setTabs((current) =>
+      reconcileTabs(
+        current,
+        conversations.map((item) => item.id)
+      )
+    )
+  }, [conversations, conversationsLoaded])
+
+  // 选中会话（侧栏 / 新建 / 接管）都要在页签栏里有位置：
+  // 唯一的「打开页签」入口，避免各处分别调 openTab 而漏掉某一处。
+  useEffect(() => {
+    if (activeId === null) {
+      return
+    }
+    setTabs((current) => openTab(current, activeId))
+  }, [activeId])
+
   const reloadConversations = useCallback(async (): Promise<ConversationDto[]> => {
     const items = await window.pointstudio.conversations.list()
     setConversations(items)
+    setConversationsLoaded(true)
     return items
   }, [])
 
@@ -1330,33 +1356,72 @@ export default function ChatPanel() {
     setDrawer(null)
   }
 
-  /** 点交接胶囊的「右屏盯盘」：直接开分屏并切到这条任务链。 */
+  /** 点交接胶囊的「副画布盯盘」：直接开副画布并切到这条任务链。 */
   function openHandoff(handoff: HandoffEnvelopeDto): void {
     setSplit((current) =>
-      setSecondaryTarget(toggleSplitPane(current, true), {
+      setSecondaryTarget(toggleSecondaryCanvas(current, activeId, true), {
         kind: 'trace',
         traceMissionId: handoff.missionId
       })
     )
   }
 
+  /** 把 Points Board 摊到一张画布上：单画布占主画布，已开副画布则占副画布。 */
+  function openPointsBoard(): void {
+    setSplit(openPointsBoardInCanvas)
+  }
+
+  /** 「收起」画布里的 Points Board：回到单张对话主画布。 */
+  function closePointsBoard(): void {
+    setSplit(closeCanvasBoard)
+  }
+
+  /** 点页签：切会话并回聊天页，与侧栏点击同一条路径。 */
+  function selectTab(id: string): void {
+    setTabs((current) => openTab(current, id))
+    openConversation(id)
+  }
+
+  /**
+   * 切会话：主画布必须回到对话。
+   * Points Board 要是正占着主画布，先把它收起来——用户点会话就是想聊天，
+   * 不能点了没反应（板子把画布占死）。
+   */
+  function openConversation(id: string | null): void {
+    setActiveId(id)
+    setActivePage(pageAfterSessionPick())
+    setSplit((current) => (current.primaryBoardOpen ? closeCanvasBoard(current) : current))
+  }
+
+  /** 主画布切到功能页：同上，板子占着就先收起。 */
+  function navigateToPage(pageId: string): void {
+    setActivePage(pageId)
+    setSplit((current) => (current.primaryBoardOpen ? closeCanvasBoard(current) : current))
+  }
+
+  // 会话或页面一变，主画布就该回到「正经内容」：
+  // 新建会话 / 侧栏切换 / 打开功能页都不会自己去关板子，
+  // 统一在这里收口，避免每处 setActiveId 都要记得补一句。
+  useEffect(() => {
+    setSplit((current) => (current.primaryBoardOpen ? closeCanvasBoard(current) : current))
+  }, [activeId, activePage])
+
+  /**
+   * 关页签只关标签、不删会话。
+   * 关的是当前页签时必须把主画布切到相邻页签上，否则标签没了画布还停在旧会话。
+   */
+  function closeTabById(id: string): void {
+    const next = closeTab(tabs, id)
+    setTabs(next)
+    if (id === activeId) {
+      openConversation(next.activeId)
+    }
+  }
+
   const activeConversation = conversations.find((item) => item.id === activeId) ?? null
   const boundAssistant =
     assistants.find((item) => item.id === activeConversation?.assistantId) ?? null
 
-  /**
-   * CLI 的 cwd：当前会话 Primary 工作区的绝对路径。
-   *
-   * 只取 workspaceIds[0] / workspaceId 指向的那个挂载——CLI 的约定是
-   * 「在用户以为的那个目录里跑」，附挂只读库不该成为它的落脚点。
-   */
-  const primaryMount = useMemo(() => {
-    const primaryId = activeConversation?.workspaceIds?.[0] ?? activeConversation?.workspaceId ?? null
-    if (primaryId === null) {
-      return null
-    }
-    return workspaceMounts.find((mount) => mount.id === primaryId) ?? null
-  }, [activeConversation?.workspaceIds, activeConversation?.workspaceId, workspaceMounts])
   // 只有真正的小组会话（会话级 groupId）才锁模型；Agent 属于某个小组不影响
   // 它的一对一会话 —— agentGroups 只是侧栏分组，不是会话绑定。
   // 每次都从 localStorage 解析：侧栏刚改完成员，已打开的群聊也能立刻刷新候选。
@@ -1470,7 +1535,6 @@ export default function ChatPanel() {
   )
 
   // 私域记忆：钉入后 memoryTick 变化，唤醒条立刻刷新。
-  const lastRouteDecision = useStudioSlice((state) => state.lastRouteDecision)
   const [memoryTick, setMemoryTick] = useState(0)
   const [wakeDismissed, setWakeDismissed] = useState(false)
   useEffect(() => {
@@ -1481,16 +1545,6 @@ export default function ChatPanel() {
   useEffect(() => {
     setMissionFilter(null)
   }, [activeId])
-  // 最近一次路由决策：优先取消息上记录的，其次取 store 里的。
-  const lastRoute = useMemo(() => {
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      const route = messages[index].route
-      if (route) {
-        return route
-      }
-    }
-    return lastRouteDecision
-  }, [messages, lastRouteDecision])
 
   /**
    * Points Board 的本地视图模型。
@@ -1539,11 +1593,8 @@ export default function ChatPanel() {
   const pointCounts = useMemo(() => countByStatus(pointsBoard.nodes), [pointsBoard])
 
   /**
-   * 顶部 Agent 切换：把原 DispatchPill 的选中 + 交接留痕逻辑搬到一个入口。
-   *
-   * 之所以不直接删掉 DispatchPill：切换 Agent 会写一条 Handoff 记录，
-   * 那是「这次是谁交给谁」的可追溯证据，不能随着换壳消失。
-   * 现在菜单由顶栏徽标打开，选中后走这里。
+   * 接管本轮的 Agent 候选。顶栏不再有 Agent 胶囊/弹窗，入口搬到右栏「设置」里，
+   * 换人接力写交接记录的既有能力不能随换壳消失。
    */
   const agentSwitchOptions = useMemo(
     () =>
@@ -1553,27 +1604,14 @@ export default function ChatPanel() {
     [assistants]
   )
 
-  const openAgentSwitch = useCallback(() => {
-    // 没有可切换的候选、或当前会话不允许换人时，给出明确提示而不是弹空菜单
-    const canSwitch =
-      activeConversation != null &&
-      activeConversation.isHome !== true &&
-      activeConversation.groupId == null
-    if (!canSwitch) {
-      setInfo('这条会话不支持在此切换 Agent（主聊天 / 群聊由绑定决定）')
-      return
-    }
-    if (agentSwitchOptions.length === 0) {
-      setInfo('还没有可切换的 Agent，先去 Agent 管理里新建一个')
-      return
-    }
-    setAgentSwitchOpen(true)
-  }, [activeConversation, agentSwitchOptions.length])
-
+  /** 主聊天 / 群聊的接管 Agent 由会话绑定决定，不能在这里换。 */
+  const canSwitchAgent =
+    activeConversation !== null &&
+    activeConversation.isHome !== true &&
+    activeConversation.groupId == null
   /** 选中某个 Agent：绑定 + 写一条交接记录（沿用原先的 Handoff 逻辑）。 */
   const pickAgentForTurn = useCallback(
     (agentId: string) => {
-      setAgentSwitchOpen(false)
       if (!activeId) {
         return
       }
@@ -1679,85 +1717,46 @@ export default function ChatPanel() {
   const activeModelLabel =
     activeConversation?.model ?? boundAssistant?.modelId ?? provider?.model ?? ''
 
+  // 顶栏页签渲染用的「id + 标题」：标题每次从会话列表取，改名后不会残留旧名。
+  // 会话已被删除的 id 不出现在这里（reconcileTabs 已按会话列表裁剪）。
+  const browserTabs = useMemo(
+    () =>
+      tabs.openIds.flatMap((id) => {
+        const conversation = conversations.find((item) => item.id === id)
+        return conversation ? [{ id, title: conversation.title }] : []
+      }),
+    [tabs.openIds, conversations]
+  )
+
+  // 当前会话挂载的工作区：Primary（可读写）与只读附挂分开，设置页里逐条列出。
+  const attachedMounts = useMemo(() => {
+    const ids = activeConversation?.workspaceIds ?? []
+    const primaryId = ids[0] ?? activeConversation?.workspaceId ?? null
+    return {
+      primary: workspaceMounts.find((mount) => mount.id === primaryId) ?? null,
+      attached: workspaceMounts.filter((mount) => mount.id !== primaryId && ids.includes(mount.id))
+    }
+  }, [
+    activeConversation?.workspaceIds,
+    activeConversation?.workspaceId,
+    workspaceMounts
+  ])
+
   return (
     <div className="app">
       <WorkbenchTopbar
         appearance={appearance}
-        sessionTitle={pageTitleOf(activePageEntry?.def ?? null, activeConversation?.title ?? null)}
-        agentName={boundAssistant?.name ?? null}
-        modelLabel={activeModelLabel === '' ? null : activeModelLabel}
-        statusTone={
-          busy || planRun?.status === 'running'
-            ? 'green'
-            : planRun?.status === 'stopped'
-              ? 'amber'
-              : 'idle'
-        }
-        statusPulse={busy || planRun?.status === 'running'}
-        statusLabel={appbarLeft({
-          mode: mode ?? '',
-          busy,
-          model: activeConversation?.model ?? provider?.model ?? ''
-        })}
-        lastRunMs={lastRunMs}
-        primaryWorkspaceName={primaryMount?.name ?? null}
-        readOnlyCount={Math.max(0, (activeConversation?.workspaceIds?.length ?? 1) - 1)}
-        stageMode={stageMode}
-        onStageModeChange={setStageMode}
+        tabs={browserTabs}
+        activeTabId={activeId}
+        onSelectTab={selectTab}
+        onCloseTab={closeTabById}
+        onCreateTab={() => void createConversation()}
         sidebarCollapsed={sideCollapsed}
         onToggleSidebar={() => setSideCollapsed((value) => !value)}
-        inspectorCollapsed={inspCollapsed}
-        onToggleInspector={() => setInspCollapsed((value) => !value)}
         onToggleTheme={(origin) => switchTheme(theme === 'dark' ? 'light' : 'dark', origin)}
-        onOpenWorkspaces={() => setDrawer('workspace')}
-        onOpenFullscreenBoard={() => setBoardFullscreen(true)}
-        onPatchAppearance={patchAppearance}
         pluginSlotLeft={{ mode: mode ?? '', busy }}
-        onExportConversation={() => void exportConversation()}
-        exportDisabled={activeId === null}
-        annotate={annotate}
-        onToggleAnnotate={() => setAnnotate((value) => !value)}
-        splitEnabled={split.enabled}
-        onToggleSplit={() =>
-          setSplit((current) => {
-            const next = toggleSplitPane(current)
-            // 首次打开时给一个有意义的默认会话；空选择由用户显式挑，不自动回填
-            if (next.enabled && next.sessionId === null && conversations.length > 0) {
-              const pick =
-                conversations.find((conversation) => conversation.id !== activeId) ??
-                conversations[0]
-              return setSecondaryTarget(next, { sessionId: pick.id })
-            }
-            return next
-          })
-        }
-        routeBadge={<RouteBadge decision={lastRoute} />}
         centerExtras={<Slot name="topbar.right" props={{ sessionId: activeId }} />}
-        onOpenAgentSwitch={openAgentSwitch}
       />
-
-      {/* Agent 切换菜单：挂在顶栏下方，选中即绑定并留一条交接记录 */}
-      {agentSwitchOpen ? (
-        <>
-          <div className="agent-switch-mask" onClick={() => setAgentSwitchOpen(false)} />
-          <div className="agent-switch" role="menu" aria-label="切换 Agent">
-            <span className="agent-switch__title">切换接管本轮的 Agent</span>
-            {agentSwitchOptions.map((agent) => (
-              <button
-                key={agent.id}
-                className={`agent-switch__item${
-                  agent.id === activeConversation?.assistantId ? ' is-on' : ''
-                }`}
-                type="button"
-                role="menuitem"
-                onClick={() => pickAgentForTurn(agent.id)}
-              >
-                {agent.name}
-              </button>
-            ))}
-          </div>
-        </>
-      ) : null}
 
         <div className="workbench-body">
           <Sidebar
@@ -1766,9 +1765,8 @@ export default function ChatPanel() {
             collapsed={sideCollapsed}
             onToggleCollapse={() => setSideCollapsed((value) => !value)}
             onSelect={(id) => {
-              setActiveId(id)
-              // 点会话永远回聊天：主舞台不能停在功能页
-              setActivePage(pageAfterSessionPick())
+              // 点会话永远回聊天：主画布不能停在功能页或 Points Board 上
+              openConversation(id)
             }}
             onCreate={() => void createConversation()}
             onRemove={(id) => void removeConversation(id)}
@@ -1789,15 +1787,15 @@ export default function ChatPanel() {
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenWorkspace={() => setDrawer('workspace')}
             activePage={activePage}
-            onNavigate={setActivePage}
+            onNavigate={navigateToPage}
             inflightId={inflightConversationId}
             planStatus={planRun?.status ?? null}
             planSessionId={planRun?.sessionId ?? null}
             workerRuns={workerRuns}
             onInspectWorkerRun={(run) => {
-              // 子泳道 → 右屏定位到对应会话，左屏主群不跳
+              // 子泳道 → 副画布定位到对应会话，主画布的主群不跳
               setSplit((current) =>
-                setSecondaryTarget(toggleSplitPane(current, true), {
+                setSecondaryTarget(toggleSecondaryCanvas(current, activeId, true), {
                   kind: 'session',
                   sessionId: run.sessionId
                 })
@@ -1813,7 +1811,8 @@ export default function ChatPanel() {
             onInspectProject={() => setDrawer('workspace')}
             // CLI 运行时状态：只知道「本机是否装了可用的 command-code」不够，
             // 这里如实显示当前是否有一条在跑——不跑时说「空闲」，不冒充在线。
-            cliRuntimeLabel={stageMode === 'cli' ? 'CLI 运行时 · 当前页' : 'CLI 运行时 · 空闲'}
+            // 主壳不再有 CLI 舞台页，所以恒为「空闲」——等终端集成进画布再接真实状态。
+            cliRuntimeLabel="CLI 运行时 · 空闲"
             cliRuntimeOnline={false}
             sessionCount={conversations.length}
             appVersion={`Electron ${window.pointstudio.electronVersion}`}
@@ -1834,15 +1833,76 @@ export default function ChatPanel() {
             }}
           >
             <div className="pane pane--main">
-        {ActivePageComponent && activePageEntry ? (
+        {/* 画布工具条：与副画布 .secondary__bar 等高，承载主副画布与标注开关。
+            右栏折叠后这里还留一个「重新展开」，否则折叠了就再也找不回来。 */}
+        <div className="canvas-bar">
+          {/* 画布条永远标识「这是主画布」；Architecture 树自己的名字与本地视图提示
+              留在它自己的 .fs-board-bar 里，避免同一条信息在两行上重复。 */}
+          <span className="canvas-bar__name">主画布</span>
+          <span className="canvas-bar__spacer" />
+          {inspCollapsed ? (
+            <button
+              className="canvas-bar__btn"
+              type="button"
+              onClick={() => setInspCollapsed(false)}
+              title="重新展开右侧上下文面板"
+              aria-label="展开右侧上下文面板"
+            >
+              <Icon name="panel-right" size={13} />
+            </button>
+          ) : null}
+          <button
+            className={`canvas-bar__btn${annotate ? ' is-on' : ''}`}
+            type="button"
+            data-annot-skip=""
+            onClick={() => setAnnotate((value) => !value)}
+            title={annotate ? '退出标注模式' : '标注模式：点界面元素写意见'}
+            aria-label="切换标注模式"
+          >
+            <Icon name="pen-line" size={13} />
+            标注
+          </button>
+          <button
+            className={`canvas-bar__btn${split.enabled ? ' is-on' : ''}`}
+            type="button"
+            aria-pressed={split.enabled}
+            data-annot-skip=""
+            onClick={() =>
+              setSplit((current) => {
+                const next = toggleSecondaryCanvas(current, activeId)
+                // 首次打开时给一个有意义的兜底会话；空选择由用户显式挑，不自动回填
+                if (next.enabled && next.sessionId === null && conversations.length > 0) {
+                  const pick =
+                    conversations.find((conversation) => conversation.id !== activeId) ??
+                    conversations[0]
+                  return setSecondaryTarget(next, { sessionId: pick.id })
+                }
+                return next
+              })
+            }
+            title={split.enabled ? '关闭副画布' : '开启副画布'}
+            aria-label={split.enabled ? '关闭副画布' : '开启副画布'}
+          >
+            <Icon name="panel-left" size={13} />
+            {split.enabled ? '关闭副画布' : '开启副画布'}
+          </button>
+        </div>
+
+        {split.primaryBoardOpen ? (
+          <PointsBoardFullscreen
+            board={pointsBoard}
+            rows={pointRows}
+            selectedId={pointSelectedId}
+            onSelect={setPointSelectedId}
+            onClose={closePointsBoard}
+          />
+        ) : ActivePageComponent && activePageEntry ? (
           <PluginErrorBoundary pluginId={activePageEntry.pluginId}>
             <ActivePageComponent navigate={setActivePage} />
           </PluginErrorBoundary>
         ) : (
           <>
-        {/* 「对话 / CLI」切换只在 42px 顶栏中段出现一次（WorkbenchTopbar）。
-            中栏这里曾残留过第二套，与顶栏重复渲染，用户会看到两组同样的按钮。 */}
-        <div className="stage stage--chat" hidden={stageMode !== 'chat'} data-mode={stageMode}>
+        <div className="stage stage--chat">
         <Slot name="chat.banner" props={{ sessionId: activeId }} />
 
         {missionChains.length > 0 ? (
@@ -2145,7 +2205,7 @@ export default function ChatPanel() {
 
         {/* 浮动 Step Rail：让它与输入栏共处一个 dock 区、宽度跟阅读列对齐 */}
         <div className="dock-region">
-        <StepRail view={stageMode === 'chat' ? stepRailView : null} />
+        <StepRail view={stepRailView} />
 
         <Overridable
           name="chat.composer"
@@ -2253,19 +2313,6 @@ export default function ChatPanel() {
         </div>
           </>
         )}
-
-        <div className="stage stage--cli" hidden={stageMode !== 'cli'} data-mode={stageMode}>
-          <CliRunStage
-            cwd={primaryMount?.rootPath ?? null}
-            cwdLabel={primaryMount?.name ?? null}
-            onMountWorkspace={() => void addProject()}
-            workspaceMissingHint={
-              activeId === null
-                ? '先选一条会话：CLI 需要一个确定的工作目录才敢启动。'
-                : undefined
-            }
-          />
-        </div>
             </div>
 
             {split.enabled ? (
@@ -2274,7 +2321,7 @@ export default function ChatPanel() {
                   className="split-divider"
                   role="separator"
                   aria-orientation="vertical"
-                  aria-label="拖动调整分屏比例"
+                  aria-label="拖动调整主副画布比例"
                   aria-valuemin={25}
                   aria-valuemax={75}
                   aria-valuenow={Math.round(split.ratio * 100)}
@@ -2322,13 +2369,19 @@ export default function ChatPanel() {
                   agentNameOf={agentNameOf}
                   primarySessionId={activeId}
                   onChange={updateSplit}
-                  onClose={() => setSplit((current) => toggleSplitPane(current, false))}
+                  onClose={() =>
+                    setSplit((current) => toggleSecondaryCanvas(current, activeId, false))
+                  }
                   onInsertToComposer={(text) =>
                     setDraft((current) =>
                       current.trim() === '' ? text : `${current}\n\n${text}`
                     )
                   }
-                  onNavigate={setActivePage}
+                  onNavigate={navigateToPage}
+                  board={pointsBoard}
+                  boardRows={pointRows}
+                  boardSelectedId={pointSelectedId}
+                  onBoardSelect={setPointSelectedId}
                 />
               </>
             ) : null}
@@ -2346,9 +2399,18 @@ export default function ChatPanel() {
           counts: pointCounts,
           selectedId: pointSelectedId,
           onSelect: setPointSelectedId,
-          onOpenFullscreen: () => setBoardFullscreen(true),
+          onOpenFullscreen: openPointsBoard,
           onToggleCollapse: () => setInspCollapsed(true),
           agentTabOpen,
+          onOpenWorkspaces: () => setDrawer('workspace'),
+          onExportConversation: () => void exportConversation(),
+          exportDisabled: activeId === null,
+          primaryWorkspace: attachedMounts.primary,
+          attachedWorkspaces: attachedMounts.attached,
+          agentOptions: agentSwitchOptions,
+          canSwitchAgent,
+          activeAgentId: activeConversation?.assistantId ?? null,
+          onSwitchAgent: pickAgentForTurn,
           filesContent: (
             <>
               {/* 文件与变更：完整承接原有内容，零功能丢失 */}
@@ -2370,26 +2432,6 @@ export default function ChatPanel() {
                 >
                   <Icon name="chart-no-axes-gantt" size={12} />
                   计划面板
-                </button>
-                <button
-                  className={`rp-btn${split.enabled ? ' rp-btn--on' : ''}`}
-                  type="button"
-                  onClick={() =>
-                    setSplit((current) => {
-                      const next = toggleSplitPane(current)
-                      if (next.enabled && next.sessionId === null && conversations.length > 0) {
-                        const pick =
-                          conversations.find((conversation) => conversation.id !== activeId) ??
-                          conversations[0]
-                        return setSecondaryTarget(next, { sessionId: pick.id })
-                      }
-                      return next
-                    })
-                  }
-                  aria-pressed={split.enabled}
-                >
-                  <Icon name="panel-left" size={12} />
-                  分屏预览
                 </button>
               </div>
               {/* 上下文遥测：承接旧 Inspector 的「这条会话花了多少」信息 */}
@@ -2475,17 +2517,6 @@ export default function ChatPanel() {
       {/* ---- 三栏结束（workbench-body 闭合）。以下为覆盖层，不参与三栏布局 ---- */}
 
       <Slot name="shell.overlay" props={{}} />
-
-      {/* 全屏 Points Board：覆盖中+右栏 */}
-      {boardFullscreen ? (
-        <PointsBoardFullscreen
-          board={pointsBoard}
-          rows={pointRows}
-          selectedId={pointSelectedId}
-          onSelect={setPointSelectedId}
-          onClose={() => setBoardFullscreen(false)}
-        />
-      ) : null}
 
       {settingsOpen ? (
         <SettingsPage
