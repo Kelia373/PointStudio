@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>PointStudio Crisp 24px Titlebar &amp; Tray Icon (Option D Final)</title>
+  <defs>
+    <linearGradient id="smBg" x1="12" y1="1" x2="12" y2="23" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#212536"/>
+      <stop offset="100%" stop-color="#0C0E14"/>
+    </linearGradient>
+    <linearGradient id="smRim" x1="12" y1="1" x2="12" y2="23" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#9E8CFC" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="smOrb" x1="10.5" y1="7.8" x2="15.2" y2="12.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DCD3FF"/>
+      <stop offset="48%" stop-color="#9E8CFC"/>
+      <stop offset="100%" stop-color="#5DA9FF"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="22" height="22" rx="5.5" fill="url(#smBg)"/>
+  <rect x="1.5" y="1.5" width="21" height="21" rx="5" stroke="url(#smRim)" stroke-width="1"/>
+  <!-- Crisp pixel-aligned Rear Pillar -->
+  <rect x="6.2" y="10.2" width="3.3" height="9.1" rx="1.65" fill="#9DA7BD"/>
+  <!-- Crisp Front Negative-Space Ring -->
+  <path fill-rule="evenodd" clip-rule="evenodd"
+    d="M12.8 4.7C15.95 4.7 18.5 7.25 18.5 10.4C18.5 13.55 15.95 16.1 12.8 16.1H7.85C6.94 16.1 6.2 15.36 6.2 14.45V10.4C6.2 7.25 8.75 4.7 11.9 4.7H12.8ZM12.8 7.6C11.25 7.6 10 8.85 10 10.4C10 11.95 11.25 13.2 12.8 13.2C14.35 13.2 15.6 11.95 15.6 10.4C15.6 8.85 14.35 7.6 12.8 7.6Z"
+    fill="#F2F4FA"/>
+  <!-- Crisp Core Point (zero muddy blur for 16px-24px clarity) -->
+  <circle cx="12.8" cy="10.4" r="1.95" fill="url(#smOrb)"/>
+</svg>

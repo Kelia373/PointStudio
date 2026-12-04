@@ -1,0 +1,391 @@
+/* ============================================================
+   光学层（data-light 四档）——纯叠加，关掉就只剩平面。
+
+   这一层只做两件事：改「光」（阴影、光晕、高光边、背景光场），
+   绝不改「尺寸与位置」。所以：
+   - 不写 margin / padding / width；
+   - 不写 border-width（1px 顶内高光用 inset box-shadow，不占布局）；
+   - 位移只用 transform / translate，且 off 档一律 none。
+
+   档位：
+   off      —— 全关，只有 1px 实线边框，零光效零位移
+   soft     —— 状态点微光 + .lux-orbit 绕边流光 + .lux-halo 等待呼吸
+   standard —— soft + 浮层 1px 顶内高光 + 双层柔影（推荐默认）
+   vivid    —— standard + 低饱和背景光场慢漂移（对话流内明确禁用）
+
+   原始值全部落在 --lux-* 变量里，组件只引用变量。
+   ============================================================ */
+
+/* ------------------------------------------------------------ 默认 = off 的等价物
+   变量先给出「没有光」的值，任何档位缺失都不会让界面掉到未定义。
+   这样即使 data-light 还没写上去（首帧、旧 DOM），看到的也是干净的平面界面。
+
+   注意：光效通过**重定义阴影 token** 落地，而不是在组件选择器上再加一条 box-shadow。
+   原因是 main.tsx 的引入顺序是 light.css → app.css：app.css 在后面，
+   同特异性的组件规则会赢。改 token 不需要和 3000 行组件样式抢优先级。 */
+
+:root {
+  --lux-dot-glow: none;
+  --lux-orbit: none;
+  --lux-orbit-opacity: 0;
+  --lux-halo: none;
+  --lux-halo-duration: 0ms;
+  --lux-ambient: none;
+  --lux-ambient-opacity: 0;
+  --lux-spotlight: none;
+  --lux-accent-spill: none;
+  /* 绕边流光的第二个色：accent → blue，让光束有「流动」的渐变感 */
+  --orbit-secondary: var(--blue);
+  --orbit-angle: 0deg;
+}
+
+/* ------------------------------------------------------------ off（零光效零位移） */
+
+html[data-light='off'] {
+  /* 平面：只剩 1px 实线边框。阴影不是装饰，是层次；这一档明确不要层次。 */
+  --shadow-pop: none;
+  --shadow-composer: none;
+  --shadow-card: none;
+  --lux-dot-glow: none;
+  --lux-orbit: none;
+  --lux-orbit-opacity: 0;
+  --lux-halo: none;
+  --lux-halo-duration: 0ms;
+  --lux-ambient: none;
+  --lux-ambient-opacity: 0;
+  --lux-spotlight: none;
+  --lux-accent-spill: none;
+  /* 位移也归零：这是「剃刀般锋利」的那一档 */
+  translate: none;
+  transform: none;
+  animation: none;
+}
+
+/* ------------------------------------------------------------ soft（状态光） */
+
+html[data-light='soft'] {
+  /* 运行中的状态点发出与自身同色的微光 */
+  --lux-dot-glow: 0 0 6px 0 currentColor;
+  /* 绕边流光：conic 渐变 + 遮罩，只画在 1.5px 的边上 */
+  --lux-orbit: conic-gradient(
+    from var(--orbit-angle),
+    transparent 0deg,
+    transparent 215deg,
+    var(--accent) 275deg,
+    var(--orbit-secondary) 325deg,
+    transparent 360deg
+  );
+  --lux-orbit-opacity: 1;
+  /* 等待审批：琥珀色呼吸，1400ms（比任何交互反馈都慢，才像「等待」） */
+  --lux-halo: 0 0 0 1px var(--amber), 0 0 18px -2px var(--amber);
+  --lux-halo-duration: 1400ms;
+}
+
+/* ------------------------------------------------------------ standard（材质光，默认） */
+
+html[data-theme='dark'][data-light='standard'],
+html[data-theme='dark']:not([data-light]) {
+  --lux-dot-glow: 0 0 6px 0 currentColor;
+  /* 顶内高光 + 双层柔影：贴着的一层收边，远的一层给体积 */
+  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 1px 0 rgba(255, 255, 255, 0.03),
+    0 12px 32px rgba(0, 0, 0, 0.46);
+  --shadow-composer: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 4px 20px rgba(0, 0, 0, 0.24);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 1px 2px rgba(0, 0, 0, 0.32);
+  --lux-accent-spill: 0 0 24px -8px var(--accent);
+  --lux-orbit: conic-gradient(
+    from var(--orbit-angle),
+    transparent 0deg,
+    transparent 215deg,
+    var(--accent) 275deg,
+    var(--orbit-secondary) 325deg,
+    transparent 360deg
+  );
+  --lux-orbit-opacity: 1;
+  --lux-halo: 0 0 0 1px var(--amber), 0 0 18px -2px var(--amber);
+  --lux-halo-duration: 1400ms;
+}
+
+html[data-theme='light'][data-light='standard'],
+html[data-theme='light']:not([data-light]) {
+  --lux-dot-glow: 0 0 6px 0 currentColor;
+  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 12px 28px rgba(16, 18, 24, 0.12);
+  --shadow-composer: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 12px rgba(16, 18, 24, 0.06);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(16, 18, 24, 0.06);
+  --lux-accent-spill: 0 0 20px -10px var(--accent);
+  --lux-orbit: conic-gradient(
+    from var(--orbit-angle),
+    transparent 0deg,
+    transparent 215deg,
+    var(--accent) 275deg,
+    var(--orbit-secondary) 325deg,
+    transparent 360deg
+  );
+  --lux-orbit-opacity: 1;
+  --lux-halo: 0 0 0 1px var(--amber), 0 0 18px -2px var(--amber);
+  --lux-halo-duration: 1400ms;
+}
+
+/* ------------------------------------------------------------ vivid（环境光 + 指针聚光） */
+
+html[data-theme='dark'][data-light='vivid'] {
+  --lux-dot-glow: 0 0 8px 1px currentColor;
+  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 1px 0 rgba(255, 255, 255, 0.03),
+    0 12px 32px rgba(0, 0, 0, 0.46);
+  --shadow-composer: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 4px 20px rgba(0, 0, 0, 0.24);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 1px 2px rgba(0, 0, 0, 0.32);
+  --lux-accent-spill: 0 0 28px -6px var(--accent);
+  --lux-orbit: conic-gradient(
+    from var(--orbit-angle),
+    transparent 0deg,
+    transparent 215deg,
+    var(--accent) 275deg,
+    var(--orbit-secondary) 325deg,
+    transparent 360deg
+  );
+  --lux-orbit-opacity: 1;
+  --lux-halo: 0 0 0 1px var(--amber), 0 0 22px 0 var(--amber);
+  --lux-halo-duration: 1400ms;
+  /* 背景光场：低饱和径向渐变，18s 慢漂移；动画只在有光效时挂 */
+  --lux-ambient: radial-gradient(
+      60% 55% at 18% 8%,
+      color-mix(in srgb, var(--accent) 9%, transparent) 0%,
+      transparent 70%
+    ),
+    radial-gradient(
+      55% 50% at 88% 92%,
+      color-mix(in srgb, var(--blue) 7%, transparent) 0%,
+      transparent 72%
+    );
+  --lux-ambient-opacity: 1;
+  /* 指针聚光：260px 径向渐变，只给侧栏/仪表类卡片用 */
+  --lux-spotlight: radial-gradient(
+    260px circle at var(--pointer-x, 50%) var(--pointer-y, 50%),
+    color-mix(in srgb, var(--accent) 10%, transparent),
+    transparent 70%
+  );
+}
+
+html[data-theme='light'][data-light='vivid'] {
+  --lux-dot-glow: 0 0 8px 1px currentColor;
+  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 12px 28px rgba(16, 18, 24, 0.12);
+  --shadow-composer: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 12px rgba(16, 18, 24, 0.06);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(16, 18, 24, 0.06);
+  --lux-accent-spill: 0 0 24px -8px var(--accent);
+  --lux-ambient: radial-gradient(
+      60% 55% at 18% 8%,
+      color-mix(in srgb, var(--accent) 5%, transparent) 0%,
+      transparent 70%
+    ),
+    radial-gradient(
+      55% 50% at 88% 92%,
+      color-mix(in srgb, var(--blue) 4%, transparent) 0%,
+      transparent 72%
+    );
+  --lux-ambient-opacity: 1;
+  --lux-spotlight: radial-gradient(
+    260px circle at var(--pointer-x, 50%) var(--pointer-y, 50%),
+    color-mix(in srgb, var(--accent) 8%, transparent),
+    transparent 70%
+  );
+}
+
+/* ------------------------------------------------------------ 应用点
+   组件挂 class 就拿到对应档位的光；离开档位自动归零，不需要组件知道档位。 */
+
+/* 输入框：standard 起有顶内高光；运行 / 聚焦时再叠 accent 溢光 */
+.lux-composer {
+  box-shadow: var(--shadow-composer);
+}
+
+.lux-composer:focus-within,
+.lux-composer[data-running='true'] {
+  box-shadow: var(--shadow-composer), var(--lux-accent-spill);
+}
+
+/* 运行中的状态点：soft 起发出同色微光 */
+.lux-dot--running {
+  box-shadow: var(--lux-dot-glow);
+  color: var(--green);
+  background: var(--green);
+}
+
+/* 绕边流光：只画边（content-box 排除 + 遮罩挖空），纯 GPU 旋转 */
+.lux-orbit {
+  position: relative;
+}
+
+.lux-orbit::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: var(--lux-orbit);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: var(--lux-orbit-opacity);
+  pointer-events: none;
+  transition: opacity var(--dur-toggle) var(--ease-out);
+  animation: lux-orbit 2.8s linear infinite;
+  z-index: 2;
+}
+
+/* 装饰性伪元素不该被读屏念出来，也不该挡住点击 */
+.lux-orbit[data-running='false']::after {
+  opacity: 0;
+  animation: none;
+}
+
+/* 等待审批：换成琥珀呼吸，而不是继续转圈 */
+.lux-orbit[data-state='approval']::after {
+  background: none;
+  box-shadow: var(--lux-halo);
+  animation: lux-halo var(--lux-halo-duration) var(--ease-inout) infinite;
+}
+
+@keyframes lux-orbit {
+  to {
+    --orbit-angle: 360deg;
+  }
+}
+
+/* 没有 @property，conic 的 from 角度不会自己插值：用 transform 旋转整块遮罩层。
+   这样即使 CSS 变量不可动画，光束也能转起来（GPU 合成，零重绘）。 */
+@property --orbit-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes lux-halo {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--amber) 40%, transparent), 0 0 10px -2px var(--amber);
+  }
+  50% {
+    box-shadow: 0 0 0 1px var(--amber), 0 0 22px 0 var(--amber);
+  }
+}
+
+/* ------------------------------------------------------------ 背景光场（vivid 专属） */
+
+.lux-ambient {
+  position: relative;
+}
+
+.lux-ambient::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--lux-ambient);
+  opacity: var(--lux-ambient-opacity);
+  pointer-events: none;
+  /* 18s 慢漂移：肉眼几乎注意不到在动，但界面不「死」 */
+  animation: lux-drift 18s var(--ease-inout) infinite alternate;
+  z-index: 0;
+}
+
+.lux-ambient > * {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes lux-drift {
+  from {
+    transform: translate3d(-1.5%, -1%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(1.5%, 1.5%, 0) scale(1.04);
+  }
+}
+
+/* 对话流内显式禁用：正文背后有光会直接把可读性打下去 */
+html[data-light='vivid'] .stream .lux-ambient::before,
+html[data-light='vivid'] .stream::before,
+html[data-light='vivid'] .msg::before {
+  background: none;
+  content: none;
+  animation: none;
+}
+
+/* 指针聚光：只给侧栏与卡片，同样不进对话流 */
+.lux-spotlight {
+  position: relative;
+}
+
+.lux-spotlight::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--lux-spotlight);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+
+.lux-spotlight:hover::after {
+  opacity: 1;
+}
+
+html[data-light='vivid'] .stream .lux-spotlight::after {
+  background: none;
+  opacity: 0;
+}
+
+/* ------------------------------------------------------------ 换肤圆形扩散（ViewTransition）
+   lib/appearance.ts 只负责写 --reveal-x / --reveal-y 与 class；
+   扩散形状与羽化边全在这里，换 CSS 不用改代码。 */
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-hero);
+  animation-timing-function: var(--ease-reveal);
+}
+
+::view-transition-new(root) {
+  /* 72px 羽化边：硬边会像切纸，羽化后像光铺开 */
+  clip-path: circle(150% at var(--reveal-x, 50%) var(--reveal-y, 50%));
+  animation-name: lux-reveal;
+}
+
+::view-transition-old(root) {
+  animation: none;
+}
+
+@keyframes lux-reveal {
+  from {
+    clip-path: circle(0 at var(--reveal-x, 50%) var(--reveal-y, 50%));
+  }
+  to {
+    clip-path: circle(150% at var(--reveal-x, 50%) var(--reveal-y, 50%));
+  }
+}
+
+/* 减少动效：扩散与所有光效动画一律停掉，但光效本身（阴影/高光）保留 ——
+   那不是动画，是静态层次。 */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(root),
+  ::view-transition-old(root) {
+    animation-duration: 0ms;
+    animation: none;
+    clip-path: none;
+  }
+
+  .lux-orbit::after,
+  .lux-orbit[data-state='approval']::after,
+  .lux-ambient::before {
+    animation: none;
+  }
+
+  .lux-ambient::before {
+    transform: none;
+  }
+}

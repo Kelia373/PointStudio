@@ -1,8 +1,20 @@
 /* ============================================================
-   设计基线（黑白单色）
+   设计令牌（双明暗 × 三色盘 × 四档光效 × 三档密度）
    全站颜色、圆角、间距、字号、动效必须从这里取；
    组件样式里不出现魔法值。评审单见 _local/notes/ui-design-review.md。
+
+   分层：
+   1. 与主题无关的尺寸 / 圆角 / 间距 / 字号 / 动效阶梯
+   2. 中性表面与文字阶梯（按 data-theme 切）
+   3. 色盘（按 data-palette 切，只换 accent 一族）
+   4. 语义通道（执行状态、Git diff）——永远不与 accent 混用
+   5. 旧变量别名：映射到上面的新语义 token，保证现有页面零回归
+
+   光效是纯叠加层，全部在 light.css 里；关掉它只剩平面，不产生布局位移。
    ============================================================ */
+
+/* ------------------------------------------------------------ 1. 与主题无关 */
+
 :root {
   /* ---- 布局尺寸 ---- */
   --side-w: 260px;
@@ -14,21 +26,27 @@
   --appbar-h: 28px;
   --insp-w: 320px;
 
-  /* ---- 圆角阶梯（替代组件里的 4px / 99px / 999px 裸值） ---- */
-  --rad-xs: 4px;
-  --rad-ctl: 6px;
+  /* ---- 圆角阶梯（Design §5：软嵌套圆角） ---- */
+  --rad-xs: 6px;
+  --rad-ctl: 9px;
   --rad-card: 12px;
+  --rad-lg: 16px;
   --rad-pill: 999px;
 
-  /* ---- 间距阶（4 的倍数） ---- */
-  --sp-1: 4px;
-  --sp-2: 8px;
-  --sp-3: 12px;
-  --sp-4: 16px;
-  --sp-5: 24px;
-  --sp-6: 32px;
+  /* ---- 密度倍率：只缩放间距，不动字号（字号由「字体与字号」单独管） ----
+     compact 0.85 / default 1 / cozy 1.15，在下面按 data-density 覆盖。
+     默认 1 时 calc 结果与原值完全相同，现有页面零位移。 */
+  --density: 1;
 
-  /* ---- 字号阶梯 ---- */
+  /* ---- 间距阶（4 的倍数，乘密度倍率） ---- */
+  --sp-1: calc(4px * var(--density));
+  --sp-2: calc(8px * var(--density));
+  --sp-3: calc(12px * var(--density));
+  --sp-4: calc(16px * var(--density));
+  --sp-5: calc(24px * var(--density));
+  --sp-6: calc(32px * var(--density));
+
+  /* ---- 字号阶梯（不随密度变化） ---- */
   --fs-xs: 11px;
   --fs-sm: 12px;
   --fs-md: 13px;
@@ -39,17 +57,27 @@
   --fs-h2: 18px;
   --fs-h3: 15px;
 
-  /* ---- 动效 token：Corporate 人格（200–400ms、无回弹）
-     分级只用 4 档，全站不再出现散落的魔法数字 ---- */
-  --dur-1: 90ms;  /* hover / press 反馈 */
-  --dur-2: 140ms; /* 图标与控件状态切换 */
-  --dur-3: 220ms; /* 卡片、面板、消息入场 */
-  --dur-4: 320ms; /* 弹层、错误提示这类需要被看见的 */
+  /* ---- 动效 token：六档时长阶梯（Design §4，离场永远比入场快一档） ---- */
+  --dur-press: 80ms;   /* 按下 */
+  --dur-hover: 120ms;  /* 悬停 / 浮层出现 */
+  --dur-toggle: 180ms; /* 开关 / 折叠箭头 / 行内揭示 */
+  --dur-panel: 250ms;  /* 面板与卡片尺寸变化 */
+  --dur-page: 320ms;   /* 页面 / 标签到达 */
+  --dur-hero: 480ms;   /* 换肤圆形扩散与英雄区变形 */
+
+  /* 旧的四档别名：现有 app.css 全在用这四个名字，映射到新阶梯 */
+  --dur-1: var(--dur-press);
+  --dur-2: var(--dur-hover);
+  --dur-3: var(--dur-panel);
+  --dur-4: var(--dur-page);
+
   --dur-pulse: 1600ms;
   --dur-blink: 1000ms;
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
   --ease-in: cubic-bezier(0.3, 0, 1, 1);
   --ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
+  /* 换肤扩散：先快后慢，收尾几乎没有速度，看起来像「光铺开」 */
+  --ease-reveal: cubic-bezier(0.38, 0, 0.08, 1);
   --stagger: 40ms;
 
   /* ---- 字体 ----
@@ -68,82 +96,256 @@
   );
 }
 
-/* 深色是默认：与原型 data-theme="dark" 一致 */
+/* 密度档：三档都只碰 --density 这一个倍率 */
+html[data-density='compact'] {
+  --density: 0.85;
+}
+
+html[data-density='default'] {
+  --density: 1;
+}
+
+html[data-density='cozy'] {
+  --density: 1.15;
+}
+
+/* ------------------------------------------------------------ 2. 中性表面（深色） */
+
 :root,
 html[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0a0a0b;
-  --panel: #101012;
-  --panel-2: #16161a;
-  --raise: #1e1e24;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.18);
-  --fg: #f2f2f3;
-  --fg-2: rgba(255, 255, 255, 0.74);
-  --fg-3: rgba(255, 255, 255, 0.5);
-  --accent: #ffffff;
-  --on-accent: #0a0a0b;
-  /* 用户气泡不再用纯白：避免深底上的高亮白块抢走发送键的视觉权重 */
-  --bubble-user-bg: #222228;
-  --bubble-user-fg: #f4f4f6;
-  --bubble-user-line: rgba(255, 255, 255, 0.14);
-  --danger: #d0584e;
-  --warn: #d4943a;
-  --ok: #4ca87a;
+
+  /* 表面阶梯：inset 是下沉的侧栏/导轨，bg 是主阅读面，surface 往上抬 */
+  --bg-inset: #0e1013;
+  --bg: #121519;
+  --surface: #1a1b1f;
+  --surface-2: #222329;
+  --surface-3: #2b2c33;
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.13);
+  --border-float: #46505f;
+
+  /* 文字阶梯 */
+  --text: #e7e8eb;
+  --text-2: #a7abb4;
+  --text-3: #8b909a;
+  --text-faint: #7c828c;
+  --glyph-faint: #676b74;
+
+  /* 叠层与遮罩 */
   --hover: rgba(255, 255, 255, 0.05);
-  --mask-bg: rgba(0, 0, 0, 0.48);
-  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.42);
-  --shadow-composer: 0 4px 20px rgba(0, 0, 0, 0.24);
-  /* 代码块底板与轻量语法色：克制、偏灰，不用荧光色抢正文的注意力 */
-  --code-bg: #131316;
+  --mask-bg: rgba(4, 6, 9, 0.62);
+
+  /* 用户气泡：不用纯白，避免深底上的高亮白块抢走发送键的视觉权重 */
+  --bubble-user-bg: #262730;
+  --bubble-user-fg: #eef0f4;
+  --bubble-user-line: rgba(255, 255, 255, 0.1);
+
+  /* 代码底板与轻量语法色：克制、偏灰，不用荧光色抢正文的注意力 */
+  --code-bg: #16181d;
   --syn-kw: #c084fc;
   --syn-type: #fbbf24;
   --syn-str: #86efac;
   --syn-num: #f87171;
   --syn-fn: #60a5fa;
   --syn-comment: rgba(255, 255, 255, 0.38);
+
+  /* 阴影：弹层与输入框两级，光效层会在 light.css 里再叠一层 */
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.46);
+  --shadow-composer: 0 4px 20px rgba(0, 0, 0, 0.24);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.32);
+
+  /* 焦点光晕（输入框 focus-within） */
+  --halo: rgba(255, 255, 255, 0.06);
 }
+
+/* ------------------------------------------------------------ 2b. 中性表面（浅色） */
 
 html[data-theme='light'] {
   color-scheme: light;
-  --bg: #f6f6f4;
-  --panel: #fcfcfa;
-  --panel-2: #efefec;
-  /* raise 必须比 panel 更深一档，否则选中态在白底上完全看不见 */
-  --raise: #e4e4e0;
-  --line: rgba(0, 0, 0, 0.08);
-  --line-strong: rgba(0, 0, 0, 0.18);
-  --fg: #101012;
-  --fg-2: rgba(0, 0, 0, 0.74);
-  --fg-3: rgba(0, 0, 0, 0.5);
-  --accent: #101012;
-  --on-accent: #ffffff;
-  --bubble-user-bg: #18181b;
+
+  --bg-inset: #ffffff;
+  --bg: #fbfbfc;
+  --surface: #ffffff;
+  --surface-2: #f2f2f5;
+  --surface-3: #e8e8ec;
+  --border: rgba(15, 18, 25, 0.09);
+  --border-strong: rgba(15, 18, 25, 0.16);
+  --border-float: #9b958c;
+
+  --text: #1d2129;
+  --text-2: #4e5560;
+  --text-3: #5c636e;
+  --text-faint: #6d7480;
+  --glyph-faint: #8b929d;
+
+  --hover: rgba(15, 18, 25, 0.05);
+  --mask-bg: rgba(15, 18, 25, 0.28);
+
+  --bubble-user-bg: #22262f;
   --bubble-user-fg: #fafafa;
   --bubble-user-line: transparent;
-  --danger: #b84237;
-  --warn: #b87822;
-  --ok: #2e8558;
-  --hover: rgba(0, 0, 0, 0.05);
-  --mask-bg: rgba(16, 16, 18, 0.28);
-  --shadow-pop: 0 12px 28px rgba(16, 16, 18, 0.12);
-  --shadow-composer: 0 2px 12px rgba(16, 16, 18, 0.06);
-  --code-bg: #f3f3f0;
+
+  --code-bg: #f4f4f7;
   --syn-kw: #7c3aed;
   --syn-type: #b45309;
   --syn-str: #15803d;
   --syn-num: #dc2626;
   --syn-fn: #2563eb;
-  --syn-comment: rgba(0, 0, 0, 0.44);
+  --syn-comment: rgba(15, 18, 25, 0.44);
+
+  --shadow-pop: 0 12px 28px rgba(16, 18, 24, 0.12);
+  --shadow-composer: 0 2px 12px rgba(16, 18, 24, 0.06);
+  --shadow-card: 0 1px 2px rgba(16, 18, 24, 0.06);
+
+  --halo: rgba(15, 18, 25, 0.06);
 }
 
-/* 尊重系统「减少动效」偏好：不删功能，只把时长压到近 0 */
+/* ------------------------------------------------------------ 3. 色盘：iris（默认） */
+/* 深色主色是亮粉彩，按钮文字必须反成深色；浅色反过来用深色主色 + 白字。 */
+
+html[data-theme='dark'][data-palette='iris'] {
+  --accent: #9e8cfc;
+  --accent-hover: #b0a2ff;
+  --accent-soft: color-mix(in srgb, #9e8cfc 14%, transparent);
+  --accent-line: color-mix(in srgb, #9e8cfc 38%, transparent);
+  --on-accent: #121316;
+}
+
+html[data-theme='light'][data-palette='iris'] {
+  --accent: #6e56cf;
+  --accent-hover: #5f48c0;
+  --accent-soft: color-mix(in srgb, #6e56cf 10%, transparent);
+  --accent-line: color-mix(in srgb, #6e56cf 26%, transparent);
+  --on-accent: #ffffff;
+}
+
+/* 没写 data-palette 时按 iris 走（首帧、旧 DOM、测试夹具都覆盖） */
+:root,
+html[data-theme='dark']:not([data-palette]),
+html[data-theme='light']:not([data-palette]) {
+  --accent: #9e8cfc;
+  --accent-hover: #b0a2ff;
+  --accent-soft: color-mix(in srgb, #9e8cfc 14%, transparent);
+  --accent-line: color-mix(in srgb, #9e8cfc 38%, transparent);
+  --on-accent: #121316;
+}
+
+html[data-theme='light']:not([data-palette]) {
+  --accent: #6e56cf;
+  --accent-hover: #5f48c0;
+  --accent-soft: color-mix(in srgb, #6e56cf 10%, transparent);
+  --accent-line: color-mix(in srgb, #6e56cf 26%, transparent);
+  --on-accent: #ffffff;
+}
+
+/* ------------------------------------------------------------ 3b. 色盘：cobalt */
+
+html[data-theme='dark'][data-palette='cobalt'] {
+  --accent: #64b5ff;
+  --accent-hover: #85c5ff;
+  --accent-soft: color-mix(in srgb, #64b5ff 14%, transparent);
+  --accent-line: color-mix(in srgb, #64b5ff 38%, transparent);
+  --on-accent: #0f141c;
+}
+
+html[data-theme='light'][data-palette='cobalt'] {
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: color-mix(in srgb, #2563eb 10%, transparent);
+  --accent-line: color-mix(in srgb, #2563eb 26%, transparent);
+  --on-accent: #ffffff;
+}
+
+/* ------------------------------------------------------------ 3c. 色盘：teal */
+
+html[data-theme='dark'][data-palette='teal'] {
+  --accent: #3fd9c4;
+  --accent-hover: #64e5d3;
+  --accent-soft: color-mix(in srgb, #3fd9c4 14%, transparent);
+  --accent-line: color-mix(in srgb, #3fd9c4 38%, transparent);
+  --on-accent: #0d1615;
+}
+
+html[data-theme='light'][data-palette='teal'] {
+  --accent: #0d9488;
+  --accent-hover: #0f766e;
+  --accent-soft: color-mix(in srgb, #0d9488 10%, transparent);
+  --accent-line: color-mix(in srgb, #0d9488 26%, transparent);
+  --on-accent: #ffffff;
+}
+
+/* ------------------------------------------------------------ 4. 语义通道（永不共享 accent） */
+/* 执行状态与 Git diff 各用各的色：混用会让「绿」既表示成功又表示新增文件。 */
+
+:root,
+html[data-theme='dark'] {
+  --green: #46b983;
+  --amber: #e0a23c;
+  --red: #f06568;
+  --blue: #5da9e0;
+  --danger-orange: #ff7a45;
+  --danger-orange-soft: #ffd9a8;
+
+  --diff-add: #3fb950;
+  --diff-mod: #e3a008;
+  --diff-del: #f0616d;
+  --diff-ren: #4a9eff;
+}
+
+html[data-theme='light'] {
+  --green: #137a52;
+  --amber: #8f5a05;
+  --red: #c0272c;
+  --blue: #1f6ba3;
+  --danger-orange: #c2410c;
+  --danger-orange-soft: #ffd9a8;
+
+  --diff-add: #1f883d;
+  --diff-mod: #9a6700;
+  --diff-del: #cf222e;
+  --diff-ren: #0969da;
+}
+
+/* ------------------------------------------------------------ 5. 旧变量别名
+   现有 app.css 全部走这些名字。它们必须映射到新语义 token，
+   否则改一处配色要在 3000 行 CSS 里找补，必然漏。 */
+
+:root,
+html[data-theme='dark'],
+html[data-theme='light'] {
+  --panel: var(--bg-inset);
+  --panel-2: var(--surface);
+  --raise: var(--surface-2);
+  --line: var(--border);
+  --line-strong: var(--border-strong);
+  --fg: var(--text);
+  --fg-2: var(--text-2);
+  --fg-3: var(--text-3);
+  --danger: var(--red);
+  --warn: var(--amber);
+  --ok: var(--green);
+}
+
+/* ------------------------------------------------------------ 6. 减少动效
+   尊重系统偏好：不删功能，只把所有时长压到 0（过渡仍会发生，只是瞬间完成）。 */
+
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --dur-1: 1ms;
-    --dur-2: 1ms;
-    --dur-3: 1ms;
-    --dur-4: 1ms;
+    --dur-press: 0ms;
+    --dur-hover: 0ms;
+    --dur-toggle: 0ms;
+    --dur-panel: 0ms;
+    --dur-page: 0ms;
+    --dur-hero: 0ms;
+
+    --dur-1: 0ms;
+    --dur-2: 0ms;
+    --dur-3: 0ms;
+    --dur-4: 0ms;
+
+    --dur-pulse: 0ms;
+    --dur-blink: 0ms;
     --stagger: 0ms;
   }
 }

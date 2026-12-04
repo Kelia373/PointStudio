@@ -6273,3 +6273,513 @@ select:focus {
 .side__orphans {
   margin-top: var(--sp-2);
 }
+
+/* ------------------------------------------------------------ Command Code CLI 执行流 */
+
+/* 中栏顶部「对话 / CLI」并列切换：等宽两格，选中态靠底色与字重，不靠边框 */
+.stage-tabs {
+  display: flex;
+  gap: 2px;
+  flex: none;
+  height: 28px;
+  /* 贴着消息流顶部居中，不抢顶栏的注意力 */
+  margin: var(--sp-2) auto 0;
+  max-width: var(--content-w, 720px);
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--rad-pill);
+  background: var(--panel-2);
+}
+
+.stage-tabs__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-3);
+  border-radius: var(--rad-pill);
+  color: var(--fg-3);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  transition: background var(--dur-2), color var(--dur-2);
+}
+
+.stage-tabs__item:hover {
+  color: var(--fg);
+}
+
+.stage-tabs__item.is-on {
+  background: var(--raise);
+  color: var(--fg);
+}
+
+.stage-tabs__item:disabled {
+  opacity: 0.42;
+}
+
+/* 舞台：运行条 / 事件流 / 终端 / 输入栏，纵向四段 */
+.cli {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4) var(--sp-2);
+  overflow: hidden;
+}
+
+.cli__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: none;
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--rad-card);
+  background: var(--panel-2);
+  font-size: var(--fs-xs);
+  color: var(--fg-3);
+}
+
+.cli__id {
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  color: var(--fg);
+  letter-spacing: 0.01em;
+}
+
+.cli__phase {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-2);
+  height: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--rad-pill);
+  color: var(--fg-2);
+}
+
+.cli__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--rad-pill);
+  background: var(--fg-3);
+}
+
+.cli__dot--running {
+  background: var(--green);
+}
+
+.cli__dot--starting {
+  background: var(--amber);
+  animation: pulse var(--dur-pulse) var(--ease-inout) infinite;
+}
+
+.cli__dot--stopping {
+  background: var(--amber);
+}
+
+.cli__dot--exited {
+  background: var(--red);
+}
+
+.cli__meta {
+  font-family: var(--mono);
+  color: var(--fg-3);
+}
+
+.cli__hook {
+  padding: 0 var(--sp-2);
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--rad-pill);
+  border: 1px dashed var(--line-strong);
+  color: var(--fg-3);
+}
+
+.cli__hook--on {
+  border-style: solid;
+  border-color: var(--line-strong);
+  color: var(--green);
+}
+
+.cli__spacer {
+  flex: 1;
+  min-width: var(--sp-2);
+}
+
+.cli__cwd {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  color: var(--fg-3);
+}
+
+/* 运行中但还没收到 hook 事件：目录未知。用琥珀提醒「这是不确定状态」，
+   而不是像正常路径那样用中性灰——用户看到灰字会以为那就是真目录。 */
+.cli__cwd--unknown {
+  color: var(--warn);
+  font-family: var(--font);
+  font-style: italic;
+}
+
+.cli__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex: none;
+  height: 24px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--rad-ctl);
+  color: var(--fg-2);
+  font-size: var(--fs-xs);
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.cli__btn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.cli__btn--start {
+  border-color: var(--accent);
+  background: var(--accent-soft, var(--hover));
+  color: var(--fg);
+}
+
+.cli__btn--stop {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.cli__btn--send {
+  height: 28px;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.cli__gate,
+.cli__error,
+.cli__exit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: none;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--rad-card);
+  font-size: var(--fs-xs);
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--fg-2);
+}
+
+.cli__gate strong,
+.cli__error strong {
+  color: var(--fg);
+}
+
+.cli__error {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.cli__error-code {
+  font-family: var(--mono);
+  opacity: 0.7;
+}
+
+.cli__exit--warn {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.cli__exit-hint {
+  color: var(--fg-3);
+}
+
+.cli__body {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(0, 1.4fr);
+  gap: var(--sp-2);
+  flex: 1;
+  min-height: 0;
+}
+
+.cli__events,
+.cli__terminal {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--rad-card);
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.cli__events-empty {
+  margin: 0;
+  padding: var(--sp-3);
+  color: var(--fg-3);
+  font-size: var(--fs-xs);
+  line-height: 1.7;
+}
+
+.cli__event-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--sp-2);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.cli__event {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--rad-ctl);
+  background: var(--panel-2);
+  font-size: var(--fs-xs);
+  min-width: 0;
+}
+
+.cli__event-name {
+  color: var(--fg);
+  font-family: var(--mono);
+  flex: none;
+}
+
+.cli__event-kind {
+  color: var(--fg-3);
+  flex: none;
+}
+
+.cli__event-cwd {
+  color: var(--glyph-faint);
+  font-family: var(--mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cli__terminal-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: none;
+  padding: var(--sp-1) var(--sp-2);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-xs);
+  color: var(--fg-3);
+}
+
+.cli__terminal-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--fg-2);
+  font-size: var(--fs-xs);
+}
+
+.cli__terminal-count {
+  color: var(--fg-3);
+  font-family: var(--mono);
+}
+
+.cli__link {
+  color: var(--fg-3);
+  font-size: var(--fs-xs);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cli__link:hover:not(:disabled) {
+  color: var(--fg);
+}
+
+.cli__output {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--fg-2);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.cli__output-empty {
+  color: var(--fg-3);
+}
+
+.cli__composer {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-2);
+  flex: none;
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--rad-lg);
+  background: var(--panel);
+  transition: border-color var(--dur-2);
+}
+
+.cli__composer.is-running {
+  border-color: var(--line-strong);
+}
+
+.cli__input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  max-height: 140px;
+  padding: var(--sp-2) var(--sp-3);
+  border: none;
+  background: none;
+  resize: none;
+  line-height: 1.6;
+}
+
+.cli__disposal,
+.cli__history-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-1) var(--sp-3);
+  border-left: 2px solid var(--line-strong);
+  border-radius: var(--rad-xs);
+  font-size: var(--fs-xs);
+  color: var(--fg-3);
+}
+
+.cli__disposal {
+  flex: none;
+}
+
+.cli__disposal--journaled {
+  border-left-color: var(--green);
+}
+
+.cli__disposal--handed-to-terminal {
+  border-left-color: var(--blue);
+}
+
+.cli__disposal--unconfirmed {
+  border-left-color: var(--amber);
+}
+
+.cli__disposal--not-delivered {
+  border-left-color: var(--danger);
+}
+
+.cli__disposal-label {
+  flex: none;
+  color: var(--fg-2);
+}
+
+.cli__disposal-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+
+.cli__history {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--fg-3);
+}
+
+.cli__history summary {
+  cursor: pointer;
+  padding: var(--sp-1) 0;
+}
+
+.cli__history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 120px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+/* 舞台容器：对话与 CLI 各占一层，靠 hidden 切换，卸载会丢状态 */
+.stage {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.stage[hidden] {
+  display: none;
+}
+
+/* 开发期外观快切：三个色盘圆点 + 光效下拉。正式构建里整段不渲染 */
+.appearance-debug {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex: none;
+  padding: 0 var(--sp-1);
+  height: 26px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--rad-pill);
+}
+
+.appearance-debug__dot {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--rad-pill);
+  border: 1px solid var(--line-strong);
+  transition: transform var(--dur-1) var(--ease-out);
+}
+
+.appearance-debug__dot:hover {
+  transform: scale(1.15);
+}
+
+.appearance-debug__dot.is-on {
+  outline: 1.5px solid var(--fg);
+  outline-offset: 1px;
+}
+
+.appearance-debug__dot--iris {
+  background: #9e8cfc;
+}
+
+.appearance-debug__dot--cobalt {
+  background: #64b5ff;
+}
+
+.appearance-debug__dot--teal {
+  background: #3fd9c4;
+}
+
+.appearance-debug__pick {
+  height: 20px;
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--line);
+  border-radius: var(--rad-xs);
+  font-size: var(--fs-xs);
+  color: var(--fg-2);
+}
