@@ -106,7 +106,9 @@ import SettingsPanel from './SettingsPanel'
 import Sidebar from './Sidebar'
 import WorkspacePanel from './WorkspacePanel'
 import CliRunStage from './CliRunStage'
+import StepRail from './StepRail'
 import WorkbenchTopbar from './WorkbenchTopbar'
+import { buildStepRail } from '../lib/stepRail'
 import {
   applyAppearance,
   loadAppearance,
@@ -1501,6 +1503,39 @@ export default function ChatPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [memoryTick, boundAssistant, draft]
   )
+
+  /**
+   * 浮动 Step Rail 的视图模型。
+   *
+   * 只喂真实数据：计划进度来自 planRun，CLI 工具事件数来自已渲染的消息里
+   * 带 missionId 的条目数无法代表 CLI——这里 CLI 部分只在 CLI 模式下有意义，
+   * 用 planRun 的进度作为唯一可信源；没有活跃计划时由 buildStepRail 返回 null。
+   */
+  const stepRailView = useMemo(() => {
+    const plan = planRun?.plan
+    const runningStep = plan?.steps.find((step) => step.status === 'running') ?? null
+    return buildStepRail({
+      plan:
+        plan && (planRun?.status === 'running' || planRun?.status === 'stopped')
+          ? {
+              status: planRun!.status,
+              total: plan.progress.total,
+              completed: plan.progress.success,
+              running: plan.progress.running,
+              currentLabel:
+                runningStep?.action ??
+                (planRun?.status === 'stopped' ? '等待确认后继续' : '计划执行中')
+            }
+          : null,
+      // CLI 的精细进度在 CliRunStage 内部（它自己的 reducer），主壳拿不到工具条数。
+      // 这里不编造：宁可没有 CLI 段，也不显示一个假的「CLI 运行中」。
+      cli: null,
+      // 改动统计暂无真实来源（没有 git diff IPC），如实置零 → 整段不渲染
+      changedFiles: 0,
+      addedLines: 0,
+      removedLines: 0
+    })
+  }, [planRun])
   const referenceCount = messages.reduce((sum, message) => sum + (message.references?.length ?? 0), 0)
   // parse 按原始字符串缓存：这里每帧只做一次 getItem + 字符串比较，不会重复 JSON.parse
   const modelServicesView = readModelServices()
@@ -1703,6 +1738,10 @@ export default function ChatPanel() {
             onRenameProject={(id, name) => void renameProject(id, name)}
             onUnmountProject={(id) => void unmountProject(id)}
             onInspectProject={() => setDrawer('workspace')}
+            // CLI 运行时状态：只知道「本机是否装了可用的 command-code」不够，
+            // 这里如实显示当前是否有一条在跑——不跑时说「空闲」，不冒充在线。
+            cliRuntimeLabel={stageMode === 'cli' ? 'CLI 运行时 · 当前页' : 'CLI 运行时 · 空闲'}
+            cliRuntimeOnline={false}
           onOpenGroupChat={(group) => void openGroupChat(group)}
           onOpenAgentHome={(agentId) => void openAgentHome(agentId)}
           onCreateAgentTopic={(agentId) => void createAgentTopic(agentId)}
@@ -2054,6 +2093,10 @@ export default function ChatPanel() {
           />
         )}
 
+        {/* 浮动 Step Rail：让它与输入栏共处一个 dock 区、宽度跟阅读列对齐 */}
+        <div className="dock-region">
+        <StepRail view={stageMode === 'chat' ? stepRailView : null} />
+
         <Overridable
           name="chat.composer"
           fallback={Composer}
@@ -2156,6 +2199,7 @@ export default function ChatPanel() {
           routePreview: draft.trim() === '' ? null : `预计 L${estimateDifficulty(draft).level} · ${estimateDifficulty(draft).category}`
           }}
         />
+        </div>
         </div>
           </>
         )}

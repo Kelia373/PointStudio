@@ -98,7 +98,10 @@ export default function Sidebar({
   onAddProject,
   onRenameProject,
   onUnmountProject,
-  onInspectProject
+  onInspectProject,
+  /** CLI 运行时连接状态：驱动左栏底部的运行时指示点（原型 sb-footer）。 */
+  cliRuntimeLabel = null,
+  cliRuntimeOnline = false
 }: {
   conversations: ConversationDto[]
   assistants: AssistantDto[]
@@ -157,6 +160,9 @@ export default function Sidebar({
   onRenameProject?: (id: string, name: string) => void
   onUnmountProject?: (id: string) => void
   onInspectProject?: (id: string) => void
+  /** CLI 运行时连接状态文案；null 表示不显示这一项。 */
+  cliRuntimeLabel?: string | null
+  cliRuntimeOnline?: boolean
 }) {
   const [keyword, setKeyword] = useState('')
   // 新建会话时的默认 Agent：跟随当前打开的会话，没有就用内置通用助手。
@@ -1619,6 +1625,13 @@ export default function Sidebar({
           <Icon name="settings" className="side__act-icon" />
           <span className="side__act-label">设置</span>
         </button>
+        {/* 运行时状态：承接自被删的底部 appbar，原型 sb-footer 同位置 */}
+        {cliRuntimeLabel !== null ? (
+          <span className="side__runtime" title="本机 CLI 运行时连接状态">
+            <i className={`status-dot ${cliRuntimeOnline ? 'green' : 'idle'}`} aria-hidden="true" />
+            <span className="side__runtime-label">{cliRuntimeLabel}</span>
+          </span>
+        ) : null}
       </div>
 
       {createDefaults !== null ? (
