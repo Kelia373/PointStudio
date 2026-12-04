@@ -7016,6 +7016,107 @@ select:focus {
   margin-top: var(--sp-2);
 }
 
+/* ------------------------------------------------------------ 设置：外观区块 */
+
+.appearance-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.appearance-settings__hint {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  line-height: 1.7;
+}
+
+.appearance-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.appearance-group__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.appearance-group__title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.appearance-group__note {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.appearance-group__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+/* 每个档位是一个可选卡片：颜色点只是辅助，文字才是主体 */
+.appearance-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--rad-ctl);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  text-align: left;
+  transition: border-color var(--dur-2), background var(--dur-2), color var(--dur-2);
+}
+
+.appearance-choice:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.appearance-choice.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.appearance-choice__swatch {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: var(--rad-pill);
+  border: 1px solid var(--border-strong);
+}
+
+.appearance-choice__swatch--iris {
+  background: #9e8cfc;
+}
+
+.appearance-choice__swatch--cobalt {
+  background: #64b5ff;
+}
+
+.appearance-choice__swatch--teal {
+  background: #3fd9c4;
+}
+
+.appearance-choice__label {
+  font-weight: 500;
+}
+
+.appearance-choice__note {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
 /* ------------------------------------------------------------ Command Code CLI 执行流 */
 
 /* 中栏顶部「对话 / CLI」并列切换：等宽两格，选中态靠底色与字重，不靠边框 */

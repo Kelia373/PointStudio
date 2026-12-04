@@ -5,6 +5,8 @@
 import { useEffect, useMemo, useState } from 'react'
 
 import TypographySettings from './TypographySettings'
+import AppearanceSettings from './AppearanceSettings'
+import type { AppearanceState } from '../lib/appearance'
 import { describeError } from '../../../shared/i18n/errors.ts'
 import type {
   McpConnectionDto,
@@ -82,7 +84,16 @@ function splitModels(text: string): string[] {
     .filter((item) => item !== '')
 }
 
-export default function SettingsPage({ onClose }: { onClose: () => void }) {
+export default function SettingsPage({
+  onClose,
+  appearance,
+  onAppearanceChange
+}: {
+  onClose: () => void
+  /** 外观四轴：由主壳持有，设置页只做受控渲染与上报。 */
+  appearance?: AppearanceState
+  onAppearanceChange?: (next: AppearanceState) => void
+}) {
   const [sectionId, setSectionId] = useState<SettingsSectionId>('model-services')
   const [query, setQuery] = useState('')
   const [services, setServices] = useState<ModelServicesState>(() =>
@@ -1246,6 +1257,10 @@ export default function SettingsPage({ onClose }: { onClose: () => void }) {
             </div>
           </div>
         )
+
+      case 'appearance':
+        // 外观四轴：与主壳共享同一份状态，改完立即生效并落盘
+        return <AppearanceSettings value={appearance} onChange={onAppearanceChange} />
 
       case 'typography':
         return <TypographySettings />

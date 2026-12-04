@@ -2493,7 +2493,13 @@ export default function ChatPanel() {
         />
       ) : null}
 
-      {settingsOpen ? <SettingsPage onClose={() => setSettingsOpen(false)} /> : null}
+      {settingsOpen ? (
+        <SettingsPage
+          onClose={() => setSettingsOpen(false)}
+          appearance={appearance}
+          onAppearanceChange={setAppearance}
+        />
+      ) : null}
 
       {agentDialogOpen ? (
         <AgentCreateDialog
