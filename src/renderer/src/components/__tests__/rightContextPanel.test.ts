@@ -34,6 +34,25 @@ test('右栏可折叠、有全屏入口', () => {
   assert.ok(rp.includes('onOpenFullscreen'), '右栏必须有全屏展开入口')
 })
 
+test('两侧折叠必须真的落到 DOM 上（开关点了不能没反应）', () => {
+  const sidebar = readFileSync(new URL('../Sidebar.tsx', import.meta.url), 'utf8')
+  assert.match(
+    sidebar,
+    /className=\{`side\$\{collapsed \? ' side--collapsed' : ''\}`\}/,
+    '左栏 collapsed 必须拼进 className，否则 CSS 规则永远不生效'
+  )
+  assert.match(
+    rp,
+    /className=\{`right-panel\$\{collapsed \? ' right-panel--collapsed' : ''\}`\}/,
+    '右栏 collapsed 必须拼进 className'
+  )
+  // CSS 兜底：两处折叠态都要有宽度归零
+  for (const selector of ['.side--collapsed', '.right-panel--collapsed']) {
+    const body = block(css, selector)
+    assert.match(body, /width:\s*0/, `${selector} 必须把宽度归零`)
+  }
+})
+
 test('「文件与变更」承接旧 Inspector 的遥测，不漏功能', () => {
   for (const label of ['消息', '引用片段', '上一轮耗时', '首字延迟', 'MCP 连接']) {
     assert.ok(rp.includes(label) || chat.includes(label), `旧 Inspector 的「${label}」不能丢`)
