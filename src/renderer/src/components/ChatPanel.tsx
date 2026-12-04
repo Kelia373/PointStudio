@@ -40,7 +40,6 @@ import { registry } from '../runtime/registry'
 import { Overridable, Slot } from '../runtime/SlotRenderer'
 import Annotate from './Annotate'
 import AgentCreateDialog from './AgentCreateDialog'
-import BrandLogo from './BrandLogo'
 import DispatchPill from './DispatchPill'
 import MemoryWakeBar from './MemoryWakeBar'
 import PlanLens from './PlanLens'
@@ -49,7 +48,7 @@ import ModelPickerPopover from './ModelPickerPopover'
 import ProviderLogo from './ProviderLogo'
 import { estimateDifficulty, nextEscalation, planRoute } from '../lib/pandaRouter'
 import { loadMemories, matchActiveMemories } from '../lib/memorySpark'
-import { appbarLeft, appbarRight } from '../lib/appbarStatus'
+import { appbarLeft } from '../lib/appbarStatus'
 import { copyAgentName, uniqueAgentName, type AgentClipPayload } from '../lib/agentClipboard'
 import { downloadText, exportFileName } from '../lib/exportFile'
 import {
@@ -97,7 +96,6 @@ import type { RouteDecisionDto, HandoffEnvelopeDto } from '../../../shared/types
 import Composer from './Composer'
 import EmptyState from './EmptyState'
 import Icon from './Icon'
-import Inspector, { type InspectorTab } from './Inspector'
 import SecondaryPane from './SecondaryPane'
 import SettingsPage from './SettingsPage'
 import MessageBubble from './MessageBubble'
@@ -106,14 +104,23 @@ import SettingsPanel from './SettingsPanel'
 import Sidebar from './Sidebar'
 import WorkspacePanel from './WorkspacePanel'
 import CliRunStage from './CliRunStage'
+import StepRail from './StepRail'
+import WorkbenchTopbar from './WorkbenchTopbar'
+import RightContextPanel, { type RightPanelTab } from './RightContextPanel'
+import Inspector, { type InspectorTab } from './Inspector'
+import PointsBoardFullscreen from './PointsBoardFullscreen'
+import { buildStepRail } from '../lib/stepRail'
+import {
+  buildPointsBoard,
+  countByStatus,
+  flattenTree
+} from '../lib/pointsBoardView'
 import {
   applyAppearance,
   loadAppearance,
   saveAppearance,
   toggleThemeWithReveal,
-  type AccentPalette,
   type AppearanceState,
-  type LightTier,
   type ThemeMode
 } from '../lib/appearance'
 
@@ -185,10 +192,6 @@ function readModelServices() {
   return parseModelServicesState(window.localStorage.getItem(MODEL_SERVICES_KEY))
 }
 
-function formatMs(value: number): string {
-  return value < 1000 ? `${value}ms` : `${(value / 1000).toFixed(1)}s`
-}
-
 /**
  * 工作台外壳：侧栏 + 对话流 + 检查器。
  *
@@ -256,6 +259,7 @@ export default function ChatPanel() {
   // 外壳状态
   const [sideCollapsed, setSideCollapsed] = useState(false)
   const [inspCollapsed, setInspCollapsed] = useState(false)
+  // 旧 Inspector 的分段状态仍驱动「智能体」Tab 的内部视图
   const [inspTab, setInspTab] = useState<InspectorTab>('context')
   // 右栏「智能体」是上下文 tab：只有从 Agent Bench 进来才出现
   const [agentTabOpen, setAgentTabOpen] = useState(false)
@@ -264,6 +268,12 @@ export default function ChatPanel() {
   const [activePage, setActivePage] = useState(CHAT_PAGE)
   // 中栏模式：对话 / CLI。切换只隐藏不卸载，两边状态互不打断。
   const [stageMode, setStageMode] = useState<StageMode>('chat')
+  // 全屏 Points Board：覆盖中+右栏的架构树视图（Step 3 接 PointsBoardFullscreen）
+  // Step 3 的全屏 Points Board 用它；先接住 setter 供顶栏按钮调用
+  const [boardFullscreen, setBoardFullscreen] = useState(false)
+  // 右栏分段 Tab 与选中节点：纯 UI 状态
+  const [rightTab, setRightTab] = useState<RightPanelTab>('points')
+  const [pointSelectedId, setPointSelectedId] = useState<string | null>(null)
   // 输入栏选中的是「协同路由」这条策略，而不是某个真实模型名
   const [autoRoute, setAutoRoute] = useState(false)
   // 从右键菜单点「智能体设置」时要定位到的 Agent
@@ -1498,11 +1508,90 @@ export default function ChatPanel() {
     return lastRouteDecision
   }, [messages, lastRouteDecision])
 
+  /**
+   * Points Board 的本地视图模型。
+   *
+   * 数据只来自真实来源：会话标题、计划步骤、挂载工作区。
+   * CLI 工具事件主壳拿不到（在 CliRunStage 的 reducer 里），所以这里留空数组——
+   * 宁可没有这一支，也不编造一个「CLI 工具调用 ×N」的假节点。
+   */
+  const pointsBoard = useMemo(
+    () =>
+      buildPointsBoard({
+        conversationTitle: activeConversation?.title ?? null,
+        plan:
+          planRun?.plan !== null && planRun?.plan !== undefined
+            ? {
+                total: planRun.plan.progress.total,
+                steps: planRun.plan.steps.map((step) => ({
+                  id: step.id,
+                  action: step.action,
+                  status: step.status
+                }))
+              }
+            : null,
+        cliToolEvents: [],
+        workspaces: workspaceMounts.map((mount) => ({
+          id: mount.id,
+          name: mount.name,
+          // Primary 只看会话首位挂载，与侧栏归属规则一致
+          primary:
+            mount.id ===
+            (activeConversation?.workspaceIds?.[0] ?? activeConversation?.workspaceId ?? null)
+        }))
+      }),
+    [
+      activeConversation?.title,
+      activeConversation?.workspaceIds,
+      activeConversation?.workspaceId,
+      planRun?.plan,
+      workspaceMounts
+    ]
+  )
+  const pointRows = useMemo(
+    () => flattenTree(pointsBoard.nodes, pointsBoard.rootId),
+    [pointsBoard]
+  )
+  const pointCounts = useMemo(() => countByStatus(pointsBoard.nodes), [pointsBoard])
+
   const wakeMemories = useMemo(
     () => matchActiveMemories(loadMemories(), boundAssistant?.id ?? null, null, draft),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [memoryTick, boundAssistant, draft]
   )
+
+  /**
+   * 浮动 Step Rail 的视图模型。
+   *
+   * 只喂真实数据：计划进度来自 planRun，CLI 工具事件数来自已渲染的消息里
+   * 带 missionId 的条目数无法代表 CLI——这里 CLI 部分只在 CLI 模式下有意义，
+   * 用 planRun 的进度作为唯一可信源；没有活跃计划时由 buildStepRail 返回 null。
+   */
+  const stepRailView = useMemo(() => {
+    const plan = planRun?.plan
+    const runningStep = plan?.steps.find((step) => step.status === 'running') ?? null
+    return buildStepRail({
+      plan:
+        plan && (planRun?.status === 'running' || planRun?.status === 'stopped')
+          ? {
+              status: planRun!.status,
+              total: plan.progress.total,
+              completed: plan.progress.success,
+              running: plan.progress.running,
+              currentLabel:
+                runningStep?.action ??
+                (planRun?.status === 'stopped' ? '等待确认后继续' : '计划执行中')
+            }
+          : null,
+      // CLI 的精细进度在 CliRunStage 内部（它自己的 reducer），主壳拿不到工具条数。
+      // 这里不编造：宁可没有 CLI 段，也不显示一个假的「CLI 运行中」。
+      cli: null,
+      // 改动统计暂无真实来源（没有 git diff IPC），如实置零 → 整段不渲染
+      changedFiles: 0,
+      addedLines: 0,
+      removedLines: 0
+    })
+  }, [planRun])
   const referenceCount = messages.reduce((sum, message) => sum + (message.references?.length ?? 0), 0)
   // parse 按原始字符串缓存：这里每帧只做一次 getItem + 字符串比较，不会重复 JSON.parse
   const modelServicesView = readModelServices()
@@ -1527,247 +1616,132 @@ export default function ChatPanel() {
     boundAssistant?.providerId ?? activeConversation?.providerId ?? provider?.providerId ?? null
   const activeModelLabel =
     activeConversation?.model ?? boundAssistant?.modelId ?? provider?.model ?? ''
-  const modeLabel = busy ? '生成中' : mode === 'live' ? '真模型' : mode === 'local' ? '本地假流式' : '未发送'
 
   return (
-    <div className={`app${inspCollapsed ? ' app--insp-hidden' : ''}`}>
-      <div className={`shell${sideCollapsed ? ' shell--collapsed' : ''}`}>
-        <div className="shell__top">
-          <div className="brand">
-            <BrandLogo variant="tile" size={26} className="brand__logo" theme={theme} />
-            <span className="brand__name">PointStudio</span>
-            <button
-              className="brand__toggle"
-              type="button"
-              onClick={() => setSideCollapsed((value) => !value)}
-              title={sideCollapsed ? '展开侧栏' : '收起侧栏'}
-              aria-label={sideCollapsed ? '展开侧栏' : '收起侧栏'}
-              aria-expanded={!sideCollapsed}
-            >
-              <Icon name={sideCollapsed ? 'square-arrow-left' : 'square-arrow-right'} />
-            </button>
-          </div>
-
-          <header className="topbar">
-            {activePageEntry ? (
-              <button
-                className="topbar__back"
-                type="button"
-                onClick={() => setActivePage(pageAfterSessionPick())}
-                title="返回对话"
-              >
-                <Icon name="chevron-left" />
-                返回对话
-              </button>
-            ) : null}
-            <h1 className="topbar__title">
-              {pageTitleOf(activePageEntry?.def ?? null, activeConversation?.title ?? null)}
-            </h1>
-            <span className="topbar__spacer" />
-
-          <DispatchPill
-            agentName={boundAssistant?.name ?? null}
-            agentState={
-              boundAssistant ? (agentLights.get(boundAssistant.id) ?? 'idle') : null
+    <div className="app">
+      <WorkbenchTopbar
+        appearance={appearance}
+        sessionTitle={pageTitleOf(activePageEntry?.def ?? null, activeConversation?.title ?? null)}
+        agentName={boundAssistant?.name ?? null}
+        modelLabel={activeModelLabel === '' ? null : activeModelLabel}
+        statusTone={
+          busy || planRun?.status === 'running'
+            ? 'green'
+            : planRun?.status === 'stopped'
+              ? 'amber'
+              : 'idle'
+        }
+        statusPulse={busy || planRun?.status === 'running'}
+        statusLabel={appbarLeft({
+          mode: mode ?? '',
+          busy,
+          model: activeConversation?.model ?? provider?.model ?? ''
+        })}
+        lastRunMs={lastRunMs}
+        primaryWorkspaceName={primaryMount?.name ?? null}
+        readOnlyCount={Math.max(0, (activeConversation?.workspaceIds?.length ?? 1) - 1)}
+        stageMode={stageMode}
+        onStageModeChange={setStageMode}
+        sidebarCollapsed={sideCollapsed}
+        onToggleSidebar={() => setSideCollapsed((value) => !value)}
+        inspectorCollapsed={inspCollapsed}
+        onToggleInspector={() => setInspCollapsed((value) => !value)}
+        onToggleTheme={(origin) => switchTheme(theme === 'dark' ? 'light' : 'dark', origin)}
+        onOpenWorkspaces={() => setDrawer('workspace')}
+        onOpenFullscreenBoard={() => setBoardFullscreen(true)}
+        onPatchAppearance={patchAppearance}
+        pluginSlotLeft={{ mode: mode ?? '', busy }}
+        onExportConversation={() => void exportConversation()}
+        exportDisabled={activeId === null}
+        annotate={annotate}
+        onToggleAnnotate={() => setAnnotate((value) => !value)}
+        splitEnabled={split.enabled}
+        onToggleSplit={() =>
+          setSplit((current) => {
+            const next = toggleSplitPane(current)
+            // 首次打开时给一个有意义的默认会话；空选择由用户显式挑，不自动回填
+            if (next.enabled && next.sessionId === null && conversations.length > 0) {
+              const pick =
+                conversations.find((conversation) => conversation.id !== activeId) ??
+                conversations[0]
+              return setSecondaryTarget(next, { sessionId: pick.id })
             }
-            agentAvatar={boundAssistant?.avatar ?? null}
-            projectName={
-              workspaceMounts.find((mount) => mount.id === activeConversation?.workspaceId)
-                ?.name ?? null
-            }
-            // 停用的 Agent 不再进派发候选，但仍在侧栏里看得到、可重新启用
-            agents={assistants
-              .filter((assistant) => assistant.enabled !== false)
-              .map((assistant) => ({
-                id: assistant.id,
-                name: assistant.name,
-                state: agentLights.get(assistant.id) ?? 'idle'
-              }))}
-            activeAgentId={activeConversation?.assistantId ?? null}
-            canSwitch={
-              activeConversation != null &&
-              activeConversation.isHome !== true &&
-              activeConversation.groupId == null
-            }
-            onPickAgent={(agentId) => {
-              if (!activeId) {
-                return
+            return next
+          })
+        }
+        routeBadge={<RouteBadge decision={lastRoute} />}
+        centerExtras={
+          <>
+            <DispatchPill
+              agentName={boundAssistant?.name ?? null}
+              agentState={
+                boundAssistant ? (agentLights.get(boundAssistant.id) ?? 'idle') : null
               }
-              void (async () => {
-                const previous = boundAssistant
-                const missionId = activeId
-                await bindAssistant(agentId)
-                const picked = assistants.find((assistant) => assistant.id === agentId) ?? null
-                setInfo(picked ? `已交接给 ${picked.name} 继续处理` : '已交接')
-                if (!picked || picked.id === previous?.id) {
+              agentAvatar={boundAssistant?.avatar ?? null}
+              projectName={primaryMount?.name ?? null}
+              // 停用的 Agent 不再进派发候选，但仍在侧栏里看得到、可重新启用
+              agents={assistants
+                .filter((assistant) => assistant.enabled !== false)
+                .map((assistant) => ({
+                  id: assistant.id,
+                  name: assistant.name,
+                  state: agentLights.get(assistant.id) ?? 'idle'
+                }))}
+              activeAgentId={activeConversation?.assistantId ?? null}
+              canSwitch={
+                activeConversation != null &&
+                activeConversation.isHome !== true &&
+                activeConversation.groupId == null
+              }
+              onPickAgent={(agentId) => {
+                if (!activeId) {
                   return
                 }
-                // 真的换人接手才写交接记录：会话里留一条可追的 Handoff，而不是 3 秒后消失的横幅
-                const handoff = buildHandoffEnvelope({
-                  handoffId: crypto.randomUUID(),
-                  missionId,
-                  previous: previous ? { id: previous.id, name: previous.name } : null,
-                  next: { id: picked.id, name: picked.name },
-                  messages
-                })
-                setHandoffs((prev) =>
-                  capHandoffs([
-                    ...prev,
-                    {
-                      sessionId: missionId,
-                      afterMessageId: messages.length > 0 ? messages[messages.length - 1].id : null,
-                      message: {
-                        id: `local-handoff-${handoff.handoffId}`,
-                        role: 'assistant',
-                        content: '',
-                        status: 'complete',
-                        missionId,
-                        handoff
+                void (async () => {
+                  const previous = boundAssistant
+                  const missionId = activeId
+                  await bindAssistant(agentId)
+                  const picked = assistants.find((assistant) => assistant.id === agentId) ?? null
+                  setInfo(picked ? `已交接给 ${picked.name} 继续处理` : '已交接')
+                  if (!picked || picked.id === previous?.id) {
+                    return
+                  }
+                  // 真的换人接手才写交接记录：会话里留一条可追的 Handoff
+                  const handoff = buildHandoffEnvelope({
+                    handoffId: crypto.randomUUID(),
+                    missionId,
+                    previous: previous ? { id: previous.id, name: previous.name } : null,
+                    next: { id: picked.id, name: picked.name },
+                    messages
+                  })
+                  setHandoffs((prev) =>
+                    capHandoffs([
+                      ...prev,
+                      {
+                        sessionId: missionId,
+                        afterMessageId: messages.length > 0 ? messages[messages.length - 1].id : null,
+                        message: {
+                          id: `local-handoff-${handoff.handoffId}`,
+                          role: 'assistant',
+                          content: '',
+                          status: 'complete',
+                          missionId,
+                          handoff
+                        }
                       }
-                    }
-                  ])
-                )
-                setMissionFilter(null)
-              })()
-            }}
-            onOpenProject={() => setDrawer('workspace')}
-          />
+                    ])
+                  )
+                  setMissionFilter(null)
+                })()
+              }}
+              onOpenProject={() => setDrawer('workspace')}
+            />
+            <Slot name="topbar.right" props={{ sessionId: activeId }} />
+          </>
+        }
+      />
 
-          <span
-            className={`chip${mode === 'live' ? ' chip--live' : ''}${
-              busy ? ' chip--busy' : ''
-            }`}
-            title={mode === 'live' ? 'API Key 已配置，走真实模型' : '没有 Key 时走本地假流式'}
-          >
-            <i className="chip__dot" />
-            {modeLabel}
-          </span>
-
-          {activeProviderId !== null ? (
-            <span
-              className="chip"
-              title="当前会话实际使用的服务商与模型（会话覆盖 > 助手绑定 > 全局默认）"
-            >
-              {providerDisplayName(activeProviderId, modelServicesView)}
-              {activeModelLabel === '' ? '' : ` · ${activeModelLabel}`}
-            </span>
-          ) : null}
-
-          {lastRunMs !== null ? (
-            <span className="chip" title="上一轮生成耗时">
-              {formatMs(lastRunMs)}
-            </span>
-          ) : null}
-
-          <button
-            className="icon-btn"
-            type="button"
-            onClick={() => void exportConversation()}
-            disabled={activeId === null}
-            title="导出当前会话为 Markdown"
-            aria-label="导出当前会话"
-          >
-            <Icon name="download" />
-          </button>
-
-          {/* ANNOTATE：标注模式开关。要关掉这个功能，注释掉下面这一个按钮即可 */}
-          <button
-            className={`icon-btn${annotate ? ' icon-btn--on' : ''}`}
-            type="button"
-            data-annot-skip=""
-            onClick={() => setAnnotate((value) => !value)}
-            title={annotate ? '退出标注模式' : '标注模式：点界面元素写意见'}
-            aria-label="切换标注模式"
-          >
-            <Icon name="pen-line" />
-          </button>
-
-          <button
-            className="icon-btn"
-            type="button"
-            onClick={(event) =>
-              switchTheme(theme === 'dark' ? 'light' : 'dark', {
-                x: event.clientX,
-                y: event.clientY
-              })
-            }
-            title={theme === 'dark' ? '切换到浅色' : '切换到深色'}
-            aria-label="切换主题"
-          >
-            <Icon name={theme === 'dark' ? 'moon' : 'sun'} />
-          </button>
-
-          <RouteBadge decision={lastRoute} />
-
-          {/* 色盘 / 光效快切：只在开发构建出现。
-              正式构建里这一整段被 Vite 静态剔除（import.meta.env.DEV 是编译期常量），
-              用户顶栏不会多出一排调试按钮。 */}
-          {import.meta.env.DEV ? (
-            <span className="appearance-debug" role="group" aria-label="外观调试（仅开发）">
-              {(['iris', 'cobalt', 'teal'] as AccentPalette[]).map((palette) => (
-                <button
-                  key={palette}
-                  className={`appearance-debug__dot appearance-debug__dot--${palette}${
-                    appearance.palette === palette ? ' is-on' : ''
-                  }`}
-                  type="button"
-                  title={`色盘：${palette}`}
-                  aria-pressed={appearance.palette === palette}
-                  onClick={() => patchAppearance({ palette })}
-                />
-              ))}
-              <select
-                className="appearance-debug__pick"
-                aria-label="光效档位（仅开发）"
-                value={appearance.lightTier}
-                onChange={(event) =>
-                  patchAppearance({ lightTier: event.target.value as LightTier })
-                }
-              >
-                <option value="off">off</option>
-                <option value="soft">soft</option>
-                <option value="standard">standard</option>
-                <option value="vivid">vivid</option>
-              </select>
-            </span>
-          ) : null}
-
-          <Slot name="topbar.right" props={{ sessionId: activeId }} />
-
-          <button
-            className={`icon-btn${split.enabled ? ' icon-btn--on' : ''}`}
-            type="button"
-            aria-pressed={split.enabled}
-            onClick={() =>
-              setSplit((current) => {
-                const next = toggleSplitPane(current)
-                // 首次打开时给一个有意义的默认会话；空选择由用户显式挑，不自动回填
-                if (next.enabled && next.sessionId === null && conversations.length > 0) {
-                  const pick =
-                    conversations.find((conversation) => conversation.id !== activeId) ??
-                    conversations[0]
-                  return setSecondaryTarget(next, { sessionId: pick.id })
-                }
-                return next
-              })
-            }
-            title={split.enabled ? '关闭左右分屏' : '左右分屏：并排看会话 / 功能页 / 草稿'}
-            aria-label="切换左右分屏"
-          >
-            <Icon name="panel-right" />
-          </button>
-
-          <button
-            className={`icon-btn${inspCollapsed ? '' : ' icon-btn--on'}`}
-            type="button"
-            onClick={() => setInspCollapsed((value) => !value)}
-            title={inspCollapsed ? '展开检查器' : '收起检查器'}
-            aria-label="切换检查器"
-          >
-            <Icon name={inspCollapsed ? 'chevron-left' : 'chevron-right'} />
-          </button>
-          </header>
-        </div>
+        <div className="workspace">
 
         <div className="shell__body">
           <Sidebar
@@ -1821,6 +1795,12 @@ export default function ChatPanel() {
             onRenameProject={(id, name) => void renameProject(id, name)}
             onUnmountProject={(id) => void unmountProject(id)}
             onInspectProject={() => setDrawer('workspace')}
+            // CLI 运行时状态：只知道「本机是否装了可用的 command-code」不够，
+            // 这里如实显示当前是否有一条在跑——不跑时说「空闲」，不冒充在线。
+            cliRuntimeLabel={stageMode === 'cli' ? 'CLI 运行时 · 当前页' : 'CLI 运行时 · 空闲'}
+            cliRuntimeOnline={false}
+            sessionCount={conversations.length}
+            appVersion={`Electron ${window.pointstudio.electronVersion}`}
           onOpenGroupChat={(group) => void openGroupChat(group)}
           onOpenAgentHome={(agentId) => void openAgentHome(agentId)}
           onCreateAgentTopic={(agentId) => void createAgentTopic(agentId)}
@@ -2172,6 +2152,10 @@ export default function ChatPanel() {
           />
         )}
 
+        {/* 浮动 Step Rail：让它与输入栏共处一个 dock 区、宽度跟阅读列对齐 */}
+        <div className="dock-region">
+        <StepRail view={stageMode === 'chat' ? stepRailView : null} />
+
         <Overridable
           name="chat.composer"
           fallback={Composer}
@@ -2275,6 +2259,7 @@ export default function ChatPanel() {
           }}
         />
         </div>
+        </div>
           </>
         )}
 
@@ -2362,60 +2347,162 @@ export default function ChatPanel() {
 
       <Overridable
         name="chat.inspector"
-        fallback={Inspector}
+        fallback={RightContextPanel}
         props={{
-        tab: inspTab,
-        onTab: (next: InspectorTab) => {
-          setInspTab(next)
-          // 离开智能体页就丢掉定位，并收起这个上下文 tab
-          if (next !== 'agent') {
-            setAgentTabOpen(false)
-            setAgentFocus(null)
-          }
-        },
-        agentTabOpen,
-        collapsed: inspCollapsed,
-        conversationTitle: activeConversation?.title ?? null,
-        assistantName: boundAssistant?.name ?? null,
-        mode,
-        messageCount: mergedMessages.length,
-        referenceCount,
-        provider,
-        effectiveModel: activeConversation?.model ?? provider?.model ?? '',
-        effectiveMaxTokens: activeConversation?.params?.maxTokens ?? provider?.params?.maxTokens,
-        modelFromSession: (activeConversation?.model ?? '') !== '',
-        lastRunMs,
-        firstTokenMs,
-        lastUsage,
-        onOpenPlan: () => setDrawer('plan'),
-        onConfirmPlan: () => void confirmAndResume(),
-        canConfirmPlan,
-        planRun,
-        mcpConnections,
-        focusAgentId: agentFocus,
-        onAssistantsChanged: () => void refreshAssistants()
+          tab: rightTab,
+          onTab: setRightTab,
+          collapsed: inspCollapsed,
+          board: pointsBoard,
+          rows: pointRows,
+          counts: pointCounts,
+          selectedId: pointSelectedId,
+          onSelect: setPointSelectedId,
+          onOpenFullscreen: () => setBoardFullscreen(true),
+          onToggleCollapse: () => setInspCollapsed(true),
+          agentTabOpen,
+          filesContent: (
+            <>
+              {/* 文件与变更：完整承接原有内容，零功能丢失 */}
+              <div className="rp-files-actions">
+                <button
+                  className="rp-btn"
+                  type="button"
+                  onClick={() => setDrawer('workspace')}
+                  title="打开工作区文件管理"
+                >
+                  <Icon name="folder" size={12} />
+                  工作区文件
+                </button>
+                <button
+                  className="rp-btn"
+                  type="button"
+                  onClick={() => setDrawer('plan')}
+                  title="打开计划面板"
+                >
+                  <Icon name="chart-no-axes-gantt" size={12} />
+                  计划面板
+                </button>
+                <button
+                  className={`rp-btn${split.enabled ? ' rp-btn--on' : ''}`}
+                  type="button"
+                  onClick={() =>
+                    setSplit((current) => {
+                      const next = toggleSplitPane(current)
+                      if (next.enabled && next.sessionId === null && conversations.length > 0) {
+                        const pick =
+                          conversations.find((conversation) => conversation.id !== activeId) ??
+                          conversations[0]
+                        return setSecondaryTarget(next, { sessionId: pick.id })
+                      }
+                      return next
+                    })
+                  }
+                  aria-pressed={split.enabled}
+                >
+                  <Icon name="panel-left" size={12} />
+                  分屏预览
+                </button>
+              </div>
+              {/* 上下文遥测：承接旧 Inspector 的「这条会话花了多少」信息 */}
+              <dl className="rp-stats">
+                <div className="rp-stat">
+                  <dt>消息</dt>
+                  <dd>{mergedMessages.length}</dd>
+                </div>
+                <div className="rp-stat">
+                  <dt>引用片段</dt>
+                  <dd>{referenceCount}</dd>
+                </div>
+                <div className="rp-stat">
+                  <dt>上一轮耗时</dt>
+                  <dd>{lastRunMs === null ? '—' : `${Math.round(lastRunMs)}ms`}</dd>
+                </div>
+                <div className="rp-stat">
+                  <dt>首字延迟</dt>
+                  <dd>{firstTokenMs === null ? '—' : `${Math.round(firstTokenMs)}ms`}</dd>
+                </div>
+                <div className="rp-stat">
+                  <dt>上一轮 token</dt>
+                  <dd>{lastUsage === null ? '—' : lastUsage.totalTokens.toLocaleString()}</dd>
+                </div>
+                <div className="rp-stat">
+                  <dt>MCP 连接</dt>
+                  <dd>{mcpConnections.length}</dd>
+                </div>
+              </dl>
+
+              {planRun?.plan ? (
+                <PlanPanel
+                  plan={planRun.plan}
+                  status={planRun.status}
+                  details={planRun.details}
+                  onClose={() => setPlanRun(null)}
+                />
+              ) : (
+                <p className="pb-empty">
+                  还没有运行中的计划。发出一个 /plan 目标，步骤会在这里逐条出现。
+                </p>
+              )}
+            </>
+          ),
+          agentContent: (
+            <Inspector
+              tab={inspTab}
+              onTab={(next: InspectorTab) => {
+                setInspTab(next)
+                if (next !== 'agent') {
+                  setAgentTabOpen(false)
+                  setAgentFocus(null)
+                }
+              }}
+              agentTabOpen={agentTabOpen}
+              collapsed={false}
+              conversationTitle={activeConversation?.title ?? null}
+              assistantName={boundAssistant?.name ?? null}
+              mode={mode}
+              messageCount={mergedMessages.length}
+              referenceCount={referenceCount}
+              provider={provider}
+              effectiveModel={activeConversation?.model ?? provider?.model ?? ''}
+              effectiveMaxTokens={
+                activeConversation?.params?.maxTokens ?? provider?.params?.maxTokens
+              }
+              modelFromSession={(activeConversation?.model ?? '') !== ''}
+              lastRunMs={lastRunMs}
+              firstTokenMs={firstTokenMs}
+              lastUsage={lastUsage}
+              onOpenPlan={() => setDrawer('plan')}
+              onConfirmPlan={() => void confirmAndResume()}
+              canConfirmPlan={canConfirmPlan}
+              planRun={planRun}
+              mcpConnections={mcpConnections}
+              focusAgentId={agentFocus}
+              onAssistantsChanged={() => void refreshAssistants()}
+            />
+          )
         }}
       />
+
       <Slot name="shell.overlay" props={{}} />
 
-      {/* 底栏：内置状态项由宿主渲染，插槽留给插件追加——没装插件时这里也不空 */}
-      <footer className="appbar">
-        <span className="appbar__item">
-          {appbarLeft({ mode: mode ?? '', busy, model: activeConversation?.model ?? provider?.model ?? '' })}
-        </span>
-        <Slot name="appbar.left" props={{ mode, busy }} />
-        <span className="appbar__spacer" />
-        <Slot name="appbar.right" props={{}} />
-        <span className="appbar__item appbar__item--right">
-          <BrandLogo variant="mark" size={12} className="appbar__brand" theme={theme} />
-          {appbarRight({
-            sessionCount: conversations.length,
-            version: `Electron ${window.pointstudio.electronVersion}`
-          })}
-        </span>
-      </footer>
+      {/* 全屏 Points Board：覆盖中+右栏 */}
+      {boardFullscreen ? (
+        <PointsBoardFullscreen
+          board={pointsBoard}
+          rows={pointRows}
+          selectedId={pointSelectedId}
+          onSelect={setPointSelectedId}
+          onClose={() => setBoardFullscreen(false)}
+        />
+      ) : null}
 
-      {settingsOpen ? <SettingsPage onClose={() => setSettingsOpen(false)} /> : null}
+      {settingsOpen ? (
+        <SettingsPage
+          onClose={() => setSettingsOpen(false)}
+          appearance={appearance}
+          onAppearanceChange={setAppearance}
+        />
+      ) : null}
 
       {agentDialogOpen ? (
         <AgentCreateDialog

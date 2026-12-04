@@ -28,6 +28,9 @@ import squareArrowRight from '../assets/icons/square-arrow-right.svg?raw'
 import sun from '../assets/icons/sun.svg?raw'
 import user from '../assets/icons/user.svg?raw'
 import users from '../assets/icons/users.svg?raw'
+import maximize2 from '../assets/icons/maximize-2.svg?raw'
+import lock from '../assets/icons/lock.svg?raw'
+import gauge from '../assets/icons/gauge.svg?raw'
 
 const PATHS = {
   search,
@@ -53,7 +56,10 @@ const PATHS = {
   'pen-line': penLine,
   'square-arrow-left': squareArrowLeft,
   'square-arrow-right': squareArrowRight,
-  pin
+  pin,
+  'maximize-2': maximize2,
+  lock,
+  gauge
 } as const
 
 export type IconName = keyof typeof PATHS
