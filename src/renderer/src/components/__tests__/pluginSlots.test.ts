@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs'
 
 const topbar = readFileSync(new URL('../WorkbenchTopbar.tsx', import.meta.url), 'utf8')
 const sidebar = readFileSync(new URL('../Sidebar.tsx', import.meta.url), 'utf8')
+const statusbar = readFileSync(new URL('../GlobalStatusBar.tsx', import.meta.url), 'utf8')
 const chat = readFileSync(new URL('../ChatPanel.tsx', import.meta.url), 'utf8')
 
 test('appbar.left 插槽在顶栏有真实渲染点，且按契约传 { mode, busy }', () => {
@@ -51,22 +52,29 @@ test('两个公开插槽不得被塞进私有组合里（那样渲染点就不�
 })
 
 test('appbarRight 有真实调用并渲染（不是死导出）', () => {
-  // 必须真的调用函数并把结果放进 JSX，而不是只 import
+  // 契约变更（底栏回归）：会话数与版本从「左栏底部」迁到「全局 32px 底栏右侧」。
+  // 左栏折叠时那条信息不该跟着消失，所以它必须挂在三栏之外的 GlobalStatusBar 上。
   assert.match(
-    sidebar,
+    statusbar,
     /appbarRight\(\{[\s\S]{0,80}?sessionCount/,
-    '左栏底部必须调用 appbarRight({ sessionCount })'
+    '全局底栏必须调用 appbarRight({ sessionCount })'
   )
-  assert.match(sidebar, /\{appbarRight\(/, 'appbarRight 的返回值必须出现在 JSX 表达式里')
-  // 并且主壳要把真实会话数传下去
-  assert.match(chat, /<Sidebar[\s\S]*?sessionCount=/, '主壳必须把真实会话数传给左栏')
+  assert.match(statusbar, /\{appbarRight\(/, 'appbarRight 的返回值必须出现在 JSX 表达式里')
+  // 并且主壳要把真实会话数传给底栏
+  assert.match(chat, /<GlobalStatusBar[\s\S]*?sessionCount=/, '主壳必须把真实会话数传给底栏')
+  // 左栏不该再保留第二处渲染点：同一信息出现两遍比放错位置更难发现
+  assert.equal(
+    /appbarRight/.test(sidebar),
+    false,
+    '左栏底部已整体迁出，不该再调用 appbarRight'
+  )
 })
 
-test('会话数是用户可见的：左栏底部有对应文本节点', () => {
+test('会话数是用户可见的：全局底栏右侧有对应文本节点', () => {
   assert.match(
-    sidebar,
-    /className="side__runtime-label"[^>]*>\s*\{[^}]*appbarRight|appbarRight\([^)]*\)\s*\}/,
-    '会话数必须落在可见的文本节点上'
+    statusbar,
+    /className="statusbar-meta"[^>]*>\s*\{appbarRight\(|className="statusbar-meta"[^>]*>\s*\{[\s\S]{0,120}?appbarRight\(/,
+    '会话数必须落在全局底栏的可见文本节点上'
   )
 })
 
