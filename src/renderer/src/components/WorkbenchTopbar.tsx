@@ -14,6 +14,7 @@
 import type { AppearanceState } from '../lib/appearance'
 import BrandLogo from './BrandLogo'
 import Icon from './Icon'
+import { Slot } from '../runtime/SlotRenderer'
 import type { ReactNode } from 'react'
 
 export type StageMode = 'chat' | 'cli'
@@ -64,6 +65,13 @@ export interface WorkbenchTopbarProps {
   routeBadge?: ReactNode
   /** 派发胶囊 / 插件右槽（原顶栏 DispatchPill + Slot）。 */
   centerExtras?: ReactNode
+  /**
+   * 公开插件插槽 appbar.left 的 props（docs 声明 `{ mode, busy }`）。
+   *
+   * 底栏被 42px 顶栏取代，但这两个插槽是**对外承诺的扩展点**，不能跟着消失：
+   * 插件作者按文档注册过组件，换壳后必须还在。值由主壳注入，插槽本身留在顶栏。
+   */
+  pluginSlotLeft?: { mode: string; busy: boolean }
 }
 
 function formatMs(value: number): string {
@@ -98,7 +106,8 @@ export default function WorkbenchTopbar({
   splitEnabled = false,
   onToggleSplit,
   routeBadge = null,
-  centerExtras = null
+  centerExtras = null,
+  pluginSlotLeft = { mode: '', busy: false }
 }: WorkbenchTopbarProps) {
   const dotClass =
     statusTone === 'green'
@@ -207,6 +216,10 @@ export default function WorkbenchTopbar({
             {formatMs(lastRunMs)}
           </span>
         ) : null}
+
+        {/* 公开插件插槽：底栏删了，但这两个扩展点是文档承诺的，必须在新顶栏有真实渲染位。
+            appbar.left 承接运行态/协同路由等状态类插件（mode + busy）。 */}
+        <Slot name="appbar.left" props={{ mode: pluginSlotLeft.mode, busy: pluginSlotLeft.busy }} />
 
         <span className="tb-divider" aria-hidden="true" />
 
@@ -323,6 +336,9 @@ export default function WorkbenchTopbar({
         >
           <Icon name="panel-right" size={15} />
         </button>
+
+        {/* 公开插件插槽 appbar.right：承接 Token 累计 / 当前模型 / 版本号这类只读信息。 */}
+        <Slot name="appbar.right" props={{}} />
       </div>
     </header>
   )

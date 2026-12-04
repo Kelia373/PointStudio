@@ -1650,6 +1650,7 @@ export default function ChatPanel() {
         onOpenWorkspaces={() => setDrawer('workspace')}
         onOpenFullscreenBoard={() => setBoardFullscreen(true)}
         onPatchAppearance={patchAppearance}
+        pluginSlotLeft={{ mode: mode ?? '', busy }}
         onExportConversation={() => void exportConversation()}
         exportDisabled={activeId === null}
         annotate={annotate}
@@ -1798,6 +1799,8 @@ export default function ChatPanel() {
             // 这里如实显示当前是否有一条在跑——不跑时说「空闲」，不冒充在线。
             cliRuntimeLabel={stageMode === 'cli' ? 'CLI 运行时 · 当前页' : 'CLI 运行时 · 空闲'}
             cliRuntimeOnline={false}
+            sessionCount={conversations.length}
+            appVersion={`Electron ${window.pointstudio.electronVersion}`}
           onOpenGroupChat={(group) => void openGroupChat(group)}
           onOpenAgentHome={(agentId) => void openAgentHome(agentId)}
           onCreateAgentTopic={(agentId) => void createAgentTopic(agentId)}

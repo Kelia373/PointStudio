@@ -604,6 +604,14 @@ select:focus {
   white-space: nowrap;
 }
 
+/* 会话总数与版本：承接自被删的底栏，字号更小、颜色更淡，不抢设置入口 */
+.side__runtime--meta {
+  height: 20px;
+  color: var(--text-faint);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+}
+
 /* ------------------------------------------------------------ 主区 */
 
 .main {
