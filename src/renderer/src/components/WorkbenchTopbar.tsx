@@ -63,8 +63,16 @@ export interface WorkbenchTopbarProps {
   onToggleSplit?: () => void
   /** 路由决策徽标槽位（原顶栏 RouteBadge）。 */
   routeBadge?: ReactNode
-  /** 派发胶囊 / 插件右槽（原顶栏 DispatchPill + Slot）。 */
+  /** 插件右槽（原 topbar.right）。 */
   centerExtras?: ReactNode
+  /**
+   * 打开 Agent 切换菜单。
+   *
+   * 原来顶栏用 DispatchPill 显示「Agent 名 · 项目名」，与中段徽标的 Agent 名
+   * 重复，两套名称把右段挤爆、压在中间文字上。现在切换能力并进中段徽标，
+   * 显示只剩一处。
+   */
+  onOpenAgentSwitch?: () => void
   /**
    * 公开插件插槽 appbar.left 的 props（docs 声明 `{ mode, busy }`）。
    *
@@ -107,6 +115,7 @@ export default function WorkbenchTopbar({
   onToggleSplit,
   routeBadge = null,
   centerExtras = null,
+  onOpenAgentSwitch = () => {},
   pluginSlotLeft = { mode: '', busy: false }
 }: WorkbenchTopbarProps) {
   const dotClass =
@@ -161,7 +170,16 @@ export default function WorkbenchTopbar({
         {agentName !== null || modelLabel !== null ? (
           <span className="agent-lock-pill" title="模型由当前 Agent 绑定决定（只读）">
             <Icon name="lock" size={11} className="lock-ic" />
-            {agentName !== null ? <span className="tb-agent-name">{agentName}</span> : null}
+            {agentName !== null ? (
+              <button
+                className="tb-agent-switch"
+                type="button"
+                onClick={onOpenAgentSwitch}
+                title="切换接管本轮的 Agent（原派发胶囊，已并入这里避免重复显示名称）"
+              >
+                {agentName}
+              </button>
+            ) : null}
             {modelLabel !== null ? <span className="model-name">{modelLabel}</span> : null}
             <i className={dotClass} aria-hidden="true" />
           </span>

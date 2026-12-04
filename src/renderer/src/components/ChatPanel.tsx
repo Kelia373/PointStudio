@@ -40,7 +40,6 @@ import { registry } from '../runtime/registry'
 import { Overridable, Slot } from '../runtime/SlotRenderer'
 import Annotate from './Annotate'
 import AgentCreateDialog from './AgentCreateDialog'
-import DispatchPill from './DispatchPill'
 import MemoryWakeBar from './MemoryWakeBar'
 import PlanLens from './PlanLens'
 import RouteBadge from './RouteBadge'
@@ -77,7 +76,6 @@ import type {
 import type { MessageImageDto } from '../../../shared/types/ipc.ts'
 import { AGENT_GROUPS_KEY, parseAgentGroups } from '../lib/agentGroups'
 import { findAgentHomeConversation } from '../lib/conversationBuckets'
-import { computeAgentBenchStatus, type AgentLightState } from '../lib/dispatchFilter'
 import { deriveActiveWorkerRuns } from '../lib/workerRuns'
 import { buildMissionChains, filterMessagesByMission } from '../lib/missionTrace'
 import { buildHandoffEnvelope } from '../lib/handoff'
@@ -244,6 +242,8 @@ export default function ChatPanel() {
   // 助手列表是异步拉的：没加载完之前不能拿空数组去修剪小组归属
   const [assistantsLoaded, setAssistantsLoaded] = useState(false)
   const [agentDialogOpen, setAgentDialogOpen] = useState(false)
+  // 顶部 Agent 切换菜单（承接原派发胶囊的交互）
+  const [agentSwitchOpen, setAgentSwitchOpen] = useState(false)
   const [drawer, setDrawer] = useState<Drawer>(null)
   const [chunkPreview, setChunkPreview] = useState<{
     path: string
@@ -1419,22 +1419,6 @@ export default function ChatPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [permissionMode, planRun?.id, planRun?.status])
 
-  // 顶栏派遣胶囊与侧栏共用同一套判定：状态灯不能两处各算一遍
-  const agentLights = useMemo(() => {
-    const lights = new Map<string, AgentLightState>()
-    for (const assistant of assistants) {
-      lights.set(
-        assistant.id,
-        computeAgentBenchStatus(assistant.id, conversations, inflightConversationId, {
-          enabled: assistant.enabled !== false,
-          planStatus: planRun?.status ?? null,
-          // 计划灯认发起会话，不认当前选中会话
-          activeSessionId: planRun?.sessionId ?? null
-        }).state
-      )
-    }
-    return lights
-  }, [assistants, conversations, inflightConversationId, planRun?.status, planRun?.sessionId])
 
   // 真实并发泳道：只从「正在流式」与「计划在跑/停/失败」派生，没有活跃就是空
   const workerRuns = useMemo(
@@ -1554,6 +1538,84 @@ export default function ChatPanel() {
   )
   const pointCounts = useMemo(() => countByStatus(pointsBoard.nodes), [pointsBoard])
 
+  /**
+   * 顶部 Agent 切换：把原 DispatchPill 的选中 + 交接留痕逻辑搬到一个入口。
+   *
+   * 之所以不直接删掉 DispatchPill：切换 Agent 会写一条 Handoff 记录，
+   * 那是「这次是谁交给谁」的可追溯证据，不能随着换壳消失。
+   * 现在菜单由顶栏徽标打开，选中后走这里。
+   */
+  const agentSwitchOptions = useMemo(
+    () =>
+      assistants
+        .filter((assistant) => assistant.enabled !== false)
+        .map((assistant) => ({ id: assistant.id, name: assistant.name })),
+    [assistants]
+  )
+
+  const openAgentSwitch = useCallback(() => {
+    // 没有可切换的候选、或当前会话不允许换人时，给出明确提示而不是弹空菜单
+    const canSwitch =
+      activeConversation != null &&
+      activeConversation.isHome !== true &&
+      activeConversation.groupId == null
+    if (!canSwitch) {
+      setInfo('这条会话不支持在此切换 Agent（主聊天 / 群聊由绑定决定）')
+      return
+    }
+    if (agentSwitchOptions.length === 0) {
+      setInfo('还没有可切换的 Agent，先去 Agent 管理里新建一个')
+      return
+    }
+    setAgentSwitchOpen(true)
+  }, [activeConversation, agentSwitchOptions.length])
+
+  /** 选中某个 Agent：绑定 + 写一条交接记录（沿用原先的 Handoff 逻辑）。 */
+  const pickAgentForTurn = useCallback(
+    (agentId: string) => {
+      setAgentSwitchOpen(false)
+      if (!activeId) {
+        return
+      }
+      void (async () => {
+        const previous = boundAssistant
+        const missionId = activeId
+        await bindAssistant(agentId)
+        const picked = assistants.find((assistant) => assistant.id === agentId) ?? null
+        setInfo(picked ? `已交接给 ${picked.name} 继续处理` : '已交接')
+        if (!picked || picked.id === previous?.id) {
+          return
+        }
+        const handoff = buildHandoffEnvelope({
+          handoffId: crypto.randomUUID(),
+          missionId,
+          previous: previous ? { id: previous.id, name: previous.name } : null,
+          next: { id: picked.id, name: picked.name },
+          messages
+        })
+        setHandoffs((prev) =>
+          capHandoffs([
+            ...prev,
+            {
+              sessionId: missionId,
+              afterMessageId: messages.length > 0 ? messages[messages.length - 1].id : null,
+              message: {
+                id: `local-handoff-${handoff.handoffId}`,
+                content: '',
+                role: 'assistant',
+                status: 'complete',
+                missionId,
+                handoff
+              }
+            }
+          ])
+        )
+        setMissionFilter(null)
+      })()
+    },
+    [activeId, assistants, boundAssistant, messages]
+  )
+
   const wakeMemories = useMemo(
     () => matchActiveMemories(loadMemories(), boundAssistant?.id ?? null, null, draft),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1670,80 +1732,34 @@ export default function ChatPanel() {
           })
         }
         routeBadge={<RouteBadge decision={lastRoute} />}
-        centerExtras={
-          <>
-            <DispatchPill
-              agentName={boundAssistant?.name ?? null}
-              agentState={
-                boundAssistant ? (agentLights.get(boundAssistant.id) ?? 'idle') : null
-              }
-              agentAvatar={boundAssistant?.avatar ?? null}
-              projectName={primaryMount?.name ?? null}
-              // 停用的 Agent 不再进派发候选，但仍在侧栏里看得到、可重新启用
-              agents={assistants
-                .filter((assistant) => assistant.enabled !== false)
-                .map((assistant) => ({
-                  id: assistant.id,
-                  name: assistant.name,
-                  state: agentLights.get(assistant.id) ?? 'idle'
-                }))}
-              activeAgentId={activeConversation?.assistantId ?? null}
-              canSwitch={
-                activeConversation != null &&
-                activeConversation.isHome !== true &&
-                activeConversation.groupId == null
-              }
-              onPickAgent={(agentId) => {
-                if (!activeId) {
-                  return
-                }
-                void (async () => {
-                  const previous = boundAssistant
-                  const missionId = activeId
-                  await bindAssistant(agentId)
-                  const picked = assistants.find((assistant) => assistant.id === agentId) ?? null
-                  setInfo(picked ? `已交接给 ${picked.name} 继续处理` : '已交接')
-                  if (!picked || picked.id === previous?.id) {
-                    return
-                  }
-                  // 真的换人接手才写交接记录：会话里留一条可追的 Handoff
-                  const handoff = buildHandoffEnvelope({
-                    handoffId: crypto.randomUUID(),
-                    missionId,
-                    previous: previous ? { id: previous.id, name: previous.name } : null,
-                    next: { id: picked.id, name: picked.name },
-                    messages
-                  })
-                  setHandoffs((prev) =>
-                    capHandoffs([
-                      ...prev,
-                      {
-                        sessionId: missionId,
-                        afterMessageId: messages.length > 0 ? messages[messages.length - 1].id : null,
-                        message: {
-                          id: `local-handoff-${handoff.handoffId}`,
-                          role: 'assistant',
-                          content: '',
-                          status: 'complete',
-                          missionId,
-                          handoff
-                        }
-                      }
-                    ])
-                  )
-                  setMissionFilter(null)
-                })()
-              }}
-              onOpenProject={() => setDrawer('workspace')}
-            />
-            <Slot name="topbar.right" props={{ sessionId: activeId }} />
-          </>
-        }
+        centerExtras={<Slot name="topbar.right" props={{ sessionId: activeId }} />}
+        onOpenAgentSwitch={openAgentSwitch}
       />
 
-        <div className="workspace">
+      {/* Agent 切换菜单：挂在顶栏下方，选中即绑定并留一条交接记录 */}
+      {agentSwitchOpen ? (
+        <>
+          <div className="agent-switch-mask" onClick={() => setAgentSwitchOpen(false)} />
+          <div className="agent-switch" role="menu" aria-label="切换 Agent">
+            <span className="agent-switch__title">切换接管本轮的 Agent</span>
+            {agentSwitchOptions.map((agent) => (
+              <button
+                key={agent.id}
+                className={`agent-switch__item${
+                  agent.id === activeConversation?.assistantId ? ' is-on' : ''
+                }`}
+                type="button"
+                role="menuitem"
+                onClick={() => pickAgentForTurn(agent.id)}
+              >
+                {agent.name}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
 
-        <div className="shell__body">
+        <div className="workbench-body">
           <Sidebar
             conversations={conversations}
             activeId={activeId}
@@ -1824,33 +1840,8 @@ export default function ChatPanel() {
           </PluginErrorBoundary>
         ) : (
           <>
-        {/* 中栏模式切换：对话 / Command Code CLI。
-            两侧同时挂在树上，只靠 hidden 切换 —— 卸载会连带丢掉 CLI 的订阅
-            与已收到的输出，进程还在跑，界面却像刚打开。 */}
-        <div className="stage-tabs" role="tablist" aria-label="中栏模式">
-          <button
-            className={`stage-tabs__item${stageMode === 'chat' ? ' is-on' : ''}`}
-            type="button"
-            role="tab"
-            aria-selected={stageMode === 'chat'}
-            onClick={() => setStageMode('chat')}
-          >
-            <Icon name="compass" size={12} />
-            对话
-          </button>
-          <button
-            className={`stage-tabs__item${stageMode === 'cli' ? ' is-on' : ''}`}
-            type="button"
-            role="tab"
-            aria-selected={stageMode === 'cli'}
-            title="在固定的本地目录里驱动 Command Code CLI"
-            onClick={() => setStageMode('cli')}
-          >
-            <Icon name="panel-left" size={12} />
-            Command Code CLI
-          </button>
-        </div>
-
+        {/* 「对话 / CLI」切换只在 42px 顶栏中段出现一次（WorkbenchTopbar）。
+            中栏这里曾残留过第二套，与顶栏重复渲染，用户会看到两组同样的按钮。 */}
         <div className="stage stage--chat" hidden={stageMode !== 'chat'} data-mode={stageMode}>
         <Slot name="chat.banner" props={{ sessionId: activeId }} />
 
@@ -2342,8 +2333,6 @@ export default function ChatPanel() {
               </>
             ) : null}
       </main>
-        </div>
-      </div>
 
       <Overridable
         name="chat.inspector"
@@ -2482,6 +2471,8 @@ export default function ChatPanel() {
           )
         }}
       />
+        </div>
+      {/* ---- 三栏结束（workbench-body 闭合）。以下为覆盖层，不参与三栏布局 ---- */}
 
       <Slot name="shell.overlay" props={{}} />
 
