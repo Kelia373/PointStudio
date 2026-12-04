@@ -106,14 +106,13 @@ import SettingsPanel from './SettingsPanel'
 import Sidebar from './Sidebar'
 import WorkspacePanel from './WorkspacePanel'
 import CliRunStage from './CliRunStage'
+import WorkbenchTopbar from './WorkbenchTopbar'
 import {
   applyAppearance,
   loadAppearance,
   saveAppearance,
   toggleThemeWithReveal,
-  type AccentPalette,
   type AppearanceState,
-  type LightTier,
   type ThemeMode
 } from '../lib/appearance'
 
@@ -183,10 +182,6 @@ function readAppearance(): AppearanceState {
 
 function readModelServices() {
   return parseModelServicesState(window.localStorage.getItem(MODEL_SERVICES_KEY))
-}
-
-function formatMs(value: number): string {
-  return value < 1000 ? `${value}ms` : `${(value / 1000).toFixed(1)}s`
 }
 
 /**
@@ -264,6 +259,9 @@ export default function ChatPanel() {
   const [activePage, setActivePage] = useState(CHAT_PAGE)
   // 中栏模式：对话 / CLI。切换只隐藏不卸载，两边状态互不打断。
   const [stageMode, setStageMode] = useState<StageMode>('chat')
+  // 全屏 Points Board：覆盖中+右栏的架构树视图（Step 3 接 PointsBoardFullscreen）
+  // Step 3 的全屏 Points Board 用它；先接住 setter 供顶栏按钮调用
+  const [, setBoardFullscreen] = useState(false)
   // 输入栏选中的是「协同路由」这条策略，而不是某个真实模型名
   const [autoRoute, setAutoRoute] = useState(false)
   // 从右键菜单点「智能体设置」时要定位到的 Agent
@@ -1527,247 +1525,131 @@ export default function ChatPanel() {
     boundAssistant?.providerId ?? activeConversation?.providerId ?? provider?.providerId ?? null
   const activeModelLabel =
     activeConversation?.model ?? boundAssistant?.modelId ?? provider?.model ?? ''
-  const modeLabel = busy ? '生成中' : mode === 'live' ? '真模型' : mode === 'local' ? '本地假流式' : '未发送'
 
   return (
-    <div className={`app${inspCollapsed ? ' app--insp-hidden' : ''}`}>
-      <div className={`shell${sideCollapsed ? ' shell--collapsed' : ''}`}>
-        <div className="shell__top">
-          <div className="brand">
-            <BrandLogo variant="tile" size={26} className="brand__logo" theme={theme} />
-            <span className="brand__name">PointStudio</span>
-            <button
-              className="brand__toggle"
-              type="button"
-              onClick={() => setSideCollapsed((value) => !value)}
-              title={sideCollapsed ? '展开侧栏' : '收起侧栏'}
-              aria-label={sideCollapsed ? '展开侧栏' : '收起侧栏'}
-              aria-expanded={!sideCollapsed}
-            >
-              <Icon name={sideCollapsed ? 'square-arrow-left' : 'square-arrow-right'} />
-            </button>
-          </div>
-
-          <header className="topbar">
-            {activePageEntry ? (
-              <button
-                className="topbar__back"
-                type="button"
-                onClick={() => setActivePage(pageAfterSessionPick())}
-                title="返回对话"
-              >
-                <Icon name="chevron-left" />
-                返回对话
-              </button>
-            ) : null}
-            <h1 className="topbar__title">
-              {pageTitleOf(activePageEntry?.def ?? null, activeConversation?.title ?? null)}
-            </h1>
-            <span className="topbar__spacer" />
-
-          <DispatchPill
-            agentName={boundAssistant?.name ?? null}
-            agentState={
-              boundAssistant ? (agentLights.get(boundAssistant.id) ?? 'idle') : null
+    <div className="app">
+      <WorkbenchTopbar
+        appearance={appearance}
+        sessionTitle={pageTitleOf(activePageEntry?.def ?? null, activeConversation?.title ?? null)}
+        agentName={boundAssistant?.name ?? null}
+        modelLabel={activeModelLabel === '' ? null : activeModelLabel}
+        statusTone={
+          busy || planRun?.status === 'running'
+            ? 'green'
+            : planRun?.status === 'stopped'
+              ? 'amber'
+              : 'idle'
+        }
+        statusPulse={busy || planRun?.status === 'running'}
+        statusLabel={appbarLeft({
+          mode: mode ?? '',
+          busy,
+          model: activeConversation?.model ?? provider?.model ?? ''
+        })}
+        lastRunMs={lastRunMs}
+        primaryWorkspaceName={primaryMount?.name ?? null}
+        readOnlyCount={Math.max(0, (activeConversation?.workspaceIds?.length ?? 1) - 1)}
+        stageMode={stageMode}
+        onStageModeChange={setStageMode}
+        sidebarCollapsed={sideCollapsed}
+        onToggleSidebar={() => setSideCollapsed((value) => !value)}
+        inspectorCollapsed={inspCollapsed}
+        onToggleInspector={() => setInspCollapsed((value) => !value)}
+        onToggleTheme={(origin) => switchTheme(theme === 'dark' ? 'light' : 'dark', origin)}
+        onOpenWorkspaces={() => setDrawer('workspace')}
+        onOpenFullscreenBoard={() => setBoardFullscreen(true)}
+        onPatchAppearance={patchAppearance}
+        onExportConversation={() => void exportConversation()}
+        exportDisabled={activeId === null}
+        annotate={annotate}
+        onToggleAnnotate={() => setAnnotate((value) => !value)}
+        splitEnabled={split.enabled}
+        onToggleSplit={() =>
+          setSplit((current) => {
+            const next = toggleSplitPane(current)
+            // 首次打开时给一个有意义的默认会话；空选择由用户显式挑，不自动回填
+            if (next.enabled && next.sessionId === null && conversations.length > 0) {
+              const pick =
+                conversations.find((conversation) => conversation.id !== activeId) ??
+                conversations[0]
+              return setSecondaryTarget(next, { sessionId: pick.id })
             }
-            agentAvatar={boundAssistant?.avatar ?? null}
-            projectName={
-              workspaceMounts.find((mount) => mount.id === activeConversation?.workspaceId)
-                ?.name ?? null
-            }
-            // 停用的 Agent 不再进派发候选，但仍在侧栏里看得到、可重新启用
-            agents={assistants
-              .filter((assistant) => assistant.enabled !== false)
-              .map((assistant) => ({
-                id: assistant.id,
-                name: assistant.name,
-                state: agentLights.get(assistant.id) ?? 'idle'
-              }))}
-            activeAgentId={activeConversation?.assistantId ?? null}
-            canSwitch={
-              activeConversation != null &&
-              activeConversation.isHome !== true &&
-              activeConversation.groupId == null
-            }
-            onPickAgent={(agentId) => {
-              if (!activeId) {
-                return
+            return next
+          })
+        }
+        routeBadge={<RouteBadge decision={lastRoute} />}
+        centerExtras={
+          <>
+            <DispatchPill
+              agentName={boundAssistant?.name ?? null}
+              agentState={
+                boundAssistant ? (agentLights.get(boundAssistant.id) ?? 'idle') : null
               }
-              void (async () => {
-                const previous = boundAssistant
-                const missionId = activeId
-                await bindAssistant(agentId)
-                const picked = assistants.find((assistant) => assistant.id === agentId) ?? null
-                setInfo(picked ? `已交接给 ${picked.name} 继续处理` : '已交接')
-                if (!picked || picked.id === previous?.id) {
+              agentAvatar={boundAssistant?.avatar ?? null}
+              projectName={primaryMount?.name ?? null}
+              // 停用的 Agent 不再进派发候选，但仍在侧栏里看得到、可重新启用
+              agents={assistants
+                .filter((assistant) => assistant.enabled !== false)
+                .map((assistant) => ({
+                  id: assistant.id,
+                  name: assistant.name,
+                  state: agentLights.get(assistant.id) ?? 'idle'
+                }))}
+              activeAgentId={activeConversation?.assistantId ?? null}
+              canSwitch={
+                activeConversation != null &&
+                activeConversation.isHome !== true &&
+                activeConversation.groupId == null
+              }
+              onPickAgent={(agentId) => {
+                if (!activeId) {
                   return
                 }
-                // 真的换人接手才写交接记录：会话里留一条可追的 Handoff，而不是 3 秒后消失的横幅
-                const handoff = buildHandoffEnvelope({
-                  handoffId: crypto.randomUUID(),
-                  missionId,
-                  previous: previous ? { id: previous.id, name: previous.name } : null,
-                  next: { id: picked.id, name: picked.name },
-                  messages
-                })
-                setHandoffs((prev) =>
-                  capHandoffs([
-                    ...prev,
-                    {
-                      sessionId: missionId,
-                      afterMessageId: messages.length > 0 ? messages[messages.length - 1].id : null,
-                      message: {
-                        id: `local-handoff-${handoff.handoffId}`,
-                        role: 'assistant',
-                        content: '',
-                        status: 'complete',
-                        missionId,
-                        handoff
+                void (async () => {
+                  const previous = boundAssistant
+                  const missionId = activeId
+                  await bindAssistant(agentId)
+                  const picked = assistants.find((assistant) => assistant.id === agentId) ?? null
+                  setInfo(picked ? `已交接给 ${picked.name} 继续处理` : '已交接')
+                  if (!picked || picked.id === previous?.id) {
+                    return
+                  }
+                  // 真的换人接手才写交接记录：会话里留一条可追的 Handoff
+                  const handoff = buildHandoffEnvelope({
+                    handoffId: crypto.randomUUID(),
+                    missionId,
+                    previous: previous ? { id: previous.id, name: previous.name } : null,
+                    next: { id: picked.id, name: picked.name },
+                    messages
+                  })
+                  setHandoffs((prev) =>
+                    capHandoffs([
+                      ...prev,
+                      {
+                        sessionId: missionId,
+                        afterMessageId: messages.length > 0 ? messages[messages.length - 1].id : null,
+                        message: {
+                          id: `local-handoff-${handoff.handoffId}`,
+                          role: 'assistant',
+                          content: '',
+                          status: 'complete',
+                          missionId,
+                          handoff
+                        }
                       }
-                    }
-                  ])
-                )
-                setMissionFilter(null)
-              })()
-            }}
-            onOpenProject={() => setDrawer('workspace')}
-          />
+                    ])
+                  )
+                  setMissionFilter(null)
+                })()
+              }}
+              onOpenProject={() => setDrawer('workspace')}
+            />
+            <Slot name="topbar.right" props={{ sessionId: activeId }} />
+          </>
+        }
+      />
 
-          <span
-            className={`chip${mode === 'live' ? ' chip--live' : ''}${
-              busy ? ' chip--busy' : ''
-            }`}
-            title={mode === 'live' ? 'API Key 已配置，走真实模型' : '没有 Key 时走本地假流式'}
-          >
-            <i className="chip__dot" />
-            {modeLabel}
-          </span>
-
-          {activeProviderId !== null ? (
-            <span
-              className="chip"
-              title="当前会话实际使用的服务商与模型（会话覆盖 > 助手绑定 > 全局默认）"
-            >
-              {providerDisplayName(activeProviderId, modelServicesView)}
-              {activeModelLabel === '' ? '' : ` · ${activeModelLabel}`}
-            </span>
-          ) : null}
-
-          {lastRunMs !== null ? (
-            <span className="chip" title="上一轮生成耗时">
-              {formatMs(lastRunMs)}
-            </span>
-          ) : null}
-
-          <button
-            className="icon-btn"
-            type="button"
-            onClick={() => void exportConversation()}
-            disabled={activeId === null}
-            title="导出当前会话为 Markdown"
-            aria-label="导出当前会话"
-          >
-            <Icon name="download" />
-          </button>
-
-          {/* ANNOTATE：标注模式开关。要关掉这个功能，注释掉下面这一个按钮即可 */}
-          <button
-            className={`icon-btn${annotate ? ' icon-btn--on' : ''}`}
-            type="button"
-            data-annot-skip=""
-            onClick={() => setAnnotate((value) => !value)}
-            title={annotate ? '退出标注模式' : '标注模式：点界面元素写意见'}
-            aria-label="切换标注模式"
-          >
-            <Icon name="pen-line" />
-          </button>
-
-          <button
-            className="icon-btn"
-            type="button"
-            onClick={(event) =>
-              switchTheme(theme === 'dark' ? 'light' : 'dark', {
-                x: event.clientX,
-                y: event.clientY
-              })
-            }
-            title={theme === 'dark' ? '切换到浅色' : '切换到深色'}
-            aria-label="切换主题"
-          >
-            <Icon name={theme === 'dark' ? 'moon' : 'sun'} />
-          </button>
-
-          <RouteBadge decision={lastRoute} />
-
-          {/* 色盘 / 光效快切：只在开发构建出现。
-              正式构建里这一整段被 Vite 静态剔除（import.meta.env.DEV 是编译期常量），
-              用户顶栏不会多出一排调试按钮。 */}
-          {import.meta.env.DEV ? (
-            <span className="appearance-debug" role="group" aria-label="外观调试（仅开发）">
-              {(['iris', 'cobalt', 'teal'] as AccentPalette[]).map((palette) => (
-                <button
-                  key={palette}
-                  className={`appearance-debug__dot appearance-debug__dot--${palette}${
-                    appearance.palette === palette ? ' is-on' : ''
-                  }`}
-                  type="button"
-                  title={`色盘：${palette}`}
-                  aria-pressed={appearance.palette === palette}
-                  onClick={() => patchAppearance({ palette })}
-                />
-              ))}
-              <select
-                className="appearance-debug__pick"
-                aria-label="光效档位（仅开发）"
-                value={appearance.lightTier}
-                onChange={(event) =>
-                  patchAppearance({ lightTier: event.target.value as LightTier })
-                }
-              >
-                <option value="off">off</option>
-                <option value="soft">soft</option>
-                <option value="standard">standard</option>
-                <option value="vivid">vivid</option>
-              </select>
-            </span>
-          ) : null}
-
-          <Slot name="topbar.right" props={{ sessionId: activeId }} />
-
-          <button
-            className={`icon-btn${split.enabled ? ' icon-btn--on' : ''}`}
-            type="button"
-            aria-pressed={split.enabled}
-            onClick={() =>
-              setSplit((current) => {
-                const next = toggleSplitPane(current)
-                // 首次打开时给一个有意义的默认会话；空选择由用户显式挑，不自动回填
-                if (next.enabled && next.sessionId === null && conversations.length > 0) {
-                  const pick =
-                    conversations.find((conversation) => conversation.id !== activeId) ??
-                    conversations[0]
-                  return setSecondaryTarget(next, { sessionId: pick.id })
-                }
-                return next
-              })
-            }
-            title={split.enabled ? '关闭左右分屏' : '左右分屏：并排看会话 / 功能页 / 草稿'}
-            aria-label="切换左右分屏"
-          >
-            <Icon name="panel-right" />
-          </button>
-
-          <button
-            className={`icon-btn${inspCollapsed ? '' : ' icon-btn--on'}`}
-            type="button"
-            onClick={() => setInspCollapsed((value) => !value)}
-            title={inspCollapsed ? '展开检查器' : '收起检查器'}
-            aria-label="切换检查器"
-          >
-            <Icon name={inspCollapsed ? 'chevron-left' : 'chevron-right'} />
-          </button>
-          </header>
-        </div>
+        <div className="workspace">
 
         <div className="shell__body">
           <Sidebar

@@ -94,62 +94,38 @@ select:focus {
   background: transparent;
 }
 
-/* ------------------------------------------------------------ 外壳 */
+/* ------------------------------------------------------------ 外壳
+   42px 统一顶栏 + 经典三栏（Design §6）。
+
+   旧壳是「52px 品牌条 + 28px 底栏」两行：品牌条横跨左栏与中栏，底栏贯穿全宽。
+   新壳把这三段压进一行顶栏，下面直接是三栏并排——少一层嵌套，也少一次
+   grid 重排。代价是原来分散在两处的信息要搬：底栏的模式徽标进了顶栏右段。 */
 
 .app {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--insp-w);
-  /* 行高必须钉死：默认 auto 会被内容撑高，于是 .stream 永远没有溢出，
-     长会话被 overflow:hidden 直接裁掉——表现为「聊天记录滚不动」。 */
-  grid-template-rows: minmax(0, 1fr) var(--appbar-h);
+  display: flex;
+  flex-direction: column;
   height: 100%;
   overflow: hidden;
-  transition: grid-template-columns var(--dur-3) var(--ease-inout);
+  background: var(--bg);
 }
 
-.app--insp-hidden {
-  grid-template-columns: minmax(0, 1fr) 0;
-}
-
-/* 左半区：上面是一条永不变化的品牌/顶栏行，下面是可整列收掉的侧栏与主区。
-   品牌行独立成行，所以折叠时它三个元素的位置不会动。 */
-.shell {
-  display: grid;
-  grid-template-rows: var(--row-h) minmax(0, 1fr);
-  min-width: 0;
+/* 三栏并排。左栏与右栏各自可折叠（宽度归零），中栏吃掉剩余。 */
+.workspace {
+  flex: 1;
   min-height: 0;
-}
-
-.shell__top {
-  display: grid;
-  grid-template-columns: var(--brand-w) minmax(0, 1fr);
-  min-width: 0;
-  border-bottom: 1px solid var(--line);
+  display: flex;
+  position: relative;
+  overflow: hidden;
 }
 
 .shell__body {
-  display: grid;
-  grid-template-columns: var(--side-w) minmax(0, 1fr);
+  display: flex;
   min-width: 0;
   min-height: 0;
-  transition: grid-template-columns var(--dur-3) var(--ease-inout);
+  flex: 1;
 }
 
-/* 收起：整列归零，不再有图标轨 */
-.shell--collapsed .shell__body {
-  grid-template-columns: 0 minmax(0, 1fr);
-}
-
-/* 收起：品牌条跟着收到内容宽度，右边缘紧贴按钮 */
-.shell--collapsed .shell__top {
-  grid-template-columns: max-content minmax(0, 1fr);
-}
-
-.shell--collapsed .side {
-  display: none;
-}
-
-/* ------------------------------------------------------------ 侧栏 */
+/* ------------------------------------------------------------ 侧栏（左栏） */
 
 .ico {
   display: block;
@@ -159,62 +135,274 @@ select:focus {
 .side {
   display: flex;
   flex-direction: column;
-  grid-column: 1;
-  min-width: 0;
+  width: var(--side-w);
+  min-width: var(--side-w);
   min-height: 0;
-  background: var(--panel);
-  border-right: 1px solid var(--line);
+  background: var(--bg-inset);
+  border-right: 1px solid var(--border);
   overflow: hidden;
+  transition: width var(--dur-panel) var(--ease-out),
+    min-width var(--dur-panel) var(--ease-out), opacity var(--dur-toggle);
 }
 
-/* 品牌条：行高与右侧顶栏一致，宽度固定；
-   折叠时这一行不参与任何重排，所以三个元素不会移动。 */
-.brand {
-  display: flex;
+/* 折叠：整列归零（对齐原型 .sidebar.collapsed） */
+.side--collapsed {
+  width: 0;
+  min-width: 0;
+  border-right-color: transparent;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.titlebar {
+  height: var(--titlebar-h);
+  min-height: var(--titlebar-h);
+  flex: none;
+  display: grid;
+  /* 左/中/右三段：中段自动宽（内容居中），两侧各占一份，保证中段永远居中 */
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: var(--sp-2);
-  grid-column: 1;
-  height: var(--row-h);
   padding: 0 var(--sp-3);
-  border-right: 1px solid var(--line);
-  background: var(--panel);
+  background: var(--bg-inset);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  position: relative;
+  z-index: 30;
+}
+
+.tb-left,
+.tb-center,
+.tb-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 
-.brand__logo {
-  display: block;
-  width: 26px;
-  height: 26px;
-  flex: none;
-  border-radius: var(--rad-ctl);
-  letter-spacing: -0.02em;
+.tb-center {
+  justify-content: center;
 }
 
-.brand__name {
+.tb-right {
+  justify-content: flex-end;
+}
+
+.brand-mark {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: var(--rad-ctl);
+  object-fit: contain;
+}
+
+.tb-icon-btn {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--rad-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+  transition: background var(--dur-2), color var(--dur-2), transform var(--dur-1);
+}
+
+.tb-icon-btn:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.tb-icon-btn:active {
+  transform: scale(0.95);
+}
+
+.tb-icon-btn.active {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.tb-divider {
+  width: 1px;
+  height: 14px;
+  flex: none;
+  background: var(--border-strong);
+}
+
+.tb-icon-accent {
+  color: var(--accent);
+}
+
+/* 多工作区 Pill：Primary 主仓名 + 只读附挂数 */
+.workspace-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 var(--sp-2);
+  flex: none;
+  border-radius: var(--rad-xs);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  transition: background var(--dur-2), border-color var(--dur-2);
+  min-width: 0;
+}
+
+.workspace-pill:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+
+.ws-name {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-role {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.ro-badge {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: var(--rad-xs);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+}
+
+/* 中段：会话标题 + 锁定模型徽标 */
+.session-title {
+  margin: 0;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--fs-md);
   font-weight: 600;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
+  color: var(--text);
+}
+
+.agent-lock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 var(--sp-2);
+  flex: none;
+  border-radius: var(--rad-pill);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+
+.lock-ic {
+  color: var(--text-3);
+}
+
+.tb-agent-name {
+  color: var(--text);
+  font-weight: 500;
+  max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* 不用 margin-left:auto —— 那样折叠时会跟着列宽滑动 */
-.brand__toggle {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  flex: none;
-  margin-left: var(--sp-1);
-  border-radius: var(--rad-ctl);
-  color: var(--fg-3);
-  transition: background var(--dur-1), color var(--dur-1);
+.model-name {
+  font-family: var(--mono);
+  color: var(--text-3);
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.brand__toggle:hover {
-  background: var(--hover);
-  color: var(--fg);
+/* 状态点：green 运行中 / amber 待审批 / idle 空闲 */
+.status-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: var(--rad-pill);
+  display: inline-block;
+}
+
+.status-dot.green {
+  background: var(--green);
+}
+
+.status-dot.amber {
+  background: var(--amber);
+}
+
+.status-dot.idle {
+  background: var(--glyph-faint);
+}
+
+.status-dot.pulse {
+  animation: dot-pulse var(--dur-pulse) var(--ease-inout) infinite;
+}
+
+@keyframes dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.88);
+  }
+}
+
+/* 右段：模式徽标（承接自旧底栏） */
+.mode-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 24px;
+  padding: 0 var(--sp-2);
+  flex: none;
+  border-radius: var(--rad-pill);
+  border: 1px solid var(--border);
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mode-chip--live {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.mode-chip__dot {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: var(--rad-pill);
+  background: var(--glyph-faint);
+}
+
+.mode-chip--live .mode-chip__dot {
+  background: var(--accent);
+}
+
+.telemetry-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .side__search {
@@ -1732,43 +1920,8 @@ select:focus {
 }
 
 
-/* ------------------------------------------------------------ 底部贯穿功能条 */
-
-.appbar {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  height: var(--appbar-h);
-  padding: 0 var(--sp-3);
-  border-top: 1px solid var(--line);
-  background: var(--panel);
-  font-size: var(--fs-xs);
-  color: var(--fg-3);
-}
-
-.appbar__spacer {
-  flex: 1;
-}
-
-/* 底栏内置状态项：没有插件时也不是一条空黑条 */
-.appbar__item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  min-width: 0;
-  max-width: 46%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.appbar__item--right {
-  max-width: 40%;
-  justify-content: flex-end;
-  font-variant-numeric: tabular-nums;
-}
+/* 旧底部贯穿功能条（.appbar）已移除：模式/耗时信息迁进顶栏右段。
+   插件槽位 appbar.left / appbar.right 保留在顶栏 Slot 中，语义不变。 */
 
 /* ------------------------------------------------------------ 侧栏分段 */
 
