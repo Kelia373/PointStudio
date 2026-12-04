@@ -83,7 +83,11 @@ test('架构树必须显式标注「本地视图」——不能假装已落盘',
 })
 
 test('右栏宽度落在 320–420 区间 token 内', () => {
-  const panel = block(css, '.right-panel')
+  // 用带边界的匹配取主规则：`.right-panel {`
+  // 不能只 indexOf('.right-panel')——`.workbench-body > .right-panel` 会先命中
+  const panelMatch = /(^|\n)\.right-panel\s*\{([^}]*)\}/.exec(css)
+  assert.ok(panelMatch, '必须存在 .right-panel 主规则')
+  const panel = panelMatch![2]!
   assert.match(panel, /width:\s*var\(--insp-w\)/, '右栏宽度必须取 token')
   const tokens = readFileSync(new URL('../../styles/tokens.css', import.meta.url), 'utf8')
   assert.match(tokens, /--insp-min:\s*320px/, '右栏最小宽 320')
