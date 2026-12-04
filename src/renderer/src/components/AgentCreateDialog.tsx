@@ -11,7 +11,15 @@ import type {
   ProviderAccountViewDto,
   ReasoningEffortDto
 } from '../../../shared/types/ipc.ts'
-import { AVATAR_KEYS, pickAgentAvatar, type AvatarKey } from '../lib/agentAvatar'
+import {
+  AVATAR_PRESETS,
+  AVATAR_VARIANT_LABELS,
+  BORING_AVATAR_VARIANTS,
+  createRandomAvatarSpec,
+  formatAvatarSpec,
+  resolveAgentAvatar,
+  type BoringAvatarVariant
+} from '../lib/agentAvatar'
 import {
   MODEL_SERVICES_KEY,
   parseModelServicesState
@@ -21,7 +29,7 @@ import {
   PERMISSION_MODE_ORDER,
   permissionModeMeta
 } from '../lib/permissionModes'
-import { AVATAR_SOURCES } from './AgentAvatar'
+import AgentAvatar from './AgentAvatar'
 import Icon from './Icon'
 import ModelPickerPopover from './ModelPickerPopover'
 
@@ -64,7 +72,8 @@ export default function AgentCreateDialog({
     () => parseModelServicesState(window.localStorage.getItem(MODEL_SERVICES_KEY)),
     []
   )
-  const previewKey = pickAgentAvatar('', name, avatar)
+  const preview = resolveAgentAvatar('', name || 'Agent', avatar)
+  const autoMode = avatar === null || avatar === ''
   const modeMeta = permissionModeMeta(permissionMode)
 
   useEffect(() => {
@@ -172,9 +181,10 @@ export default function AgentCreateDialog({
               type="button"
               aria-label="选择头像"
               title="选择头像"
+              aria-expanded={avatarOpen}
               onClick={() => setAvatarOpen((value) => !value)}
             >
-              <img src={AVATAR_SOURCES[previewKey]} alt="" width={48} height={48} />
+              <AgentAvatar agentId="" name={name || 'Agent'} avatar={avatar} size={48} />
               <span className="agent-dialog__avatar-edit">
                 <Icon name="pen-line" size={10} />
               </span>
@@ -193,37 +203,67 @@ export default function AgentCreateDialog({
           </div>
 
           {avatarOpen ? (
-            <div className="avatar-grid" role="listbox" aria-label="选择头像">
-              <button
-                className={`avatar-grid__item avatar-grid__item--auto${
-                  avatar === null ? ' is-on' : ''
-                }`}
-                type="button"
-                role="option"
-                aria-selected={avatar === null}
-                onClick={() => {
-                  setAvatar(null)
-                  setAvatarOpen(false)
-                }}
-              >
-                自动匹配
-              </button>
-              {AVATAR_KEYS.map((key: AvatarKey) => (
+            <div className="avatar-picker">
+              <div className="avatar-picker__bar">
                 <button
-                  key={key}
-                  className={`avatar-grid__item${avatar === key ? ' is-on' : ''}`}
+                  className={`avatar-picker__auto${autoMode ? ' is-on' : ''}`}
                   type="button"
-                  role="option"
-                  aria-selected={avatar === key}
-                  title={key}
-                  onClick={() => {
-                    setAvatar(key)
-                    setAvatarOpen(false)
-                  }}
+                  aria-pressed={autoMode}
+                  onClick={() => setAvatar(null)}
                 >
-                  <img src={AVATAR_SOURCES[key]} alt="" width={28} height={28} />
+                  自动匹配
                 </button>
-              ))}
+                {BORING_AVATAR_VARIANTS.map((variant: BoringAvatarVariant) => (
+                  <button
+                    key={variant}
+                    className={`avatar-picker__chip${
+                      !autoMode && preview.variant === variant ? ' is-on' : ''
+                    }`}
+                    type="button"
+                    aria-pressed={!autoMode && preview.variant === variant}
+                    onClick={() =>
+                      setAvatar(
+                        formatAvatarSpec(variant, preview.paletteId, preview.seed)
+                      )
+                    }
+                  >
+                    {AVATAR_VARIANT_LABELS[variant]}
+                  </button>
+                ))}
+                <button
+                  className="avatar-picker__shuffle"
+                  type="button"
+                  onClick={() =>
+                    setAvatar(
+                      createRandomAvatarSpec(preview.variant, preview.paletteId)
+                    )
+                  }
+                >
+                  换一个
+                </button>
+              </div>
+
+              <div className="avatar-grid" role="listbox" aria-label="头像预设">
+                {AVATAR_PRESETS.map((preset) => (
+                  <button
+                    key={preset.value}
+                    className={`avatar-grid__item${avatar === preset.value ? ' is-on' : ''}`}
+                    type="button"
+                    role="option"
+                    aria-selected={avatar === preset.value}
+                    title={preset.label}
+                    aria-label={preset.label}
+                    onClick={() => setAvatar(preset.value)}
+                  >
+                    <AgentAvatar
+                      agentId=""
+                      name={preset.seed}
+                      avatar={preset.value}
+                      size={28}
+                    />
+                  </button>
+                ))}
+              </div>
             </div>
           ) : null}
 

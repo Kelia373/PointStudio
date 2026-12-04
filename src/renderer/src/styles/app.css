@@ -2932,21 +2932,19 @@ select:focus {
   color: var(--fg-3);
 }
 
-/* Agent 头像：3D WebP 或兜底点阵 SVG，两种都按容器缩放 */
+/* Agent 头像：boring-avatars 内联 SVG，按容器铺满并裁成圆形 */
 .agent-avatar {
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
   flex: none;
+  border-radius: 50%;
+  overflow: hidden;
   line-height: 0;
 }
 
-.agent-avatar img,
-.agent-avatar__seeded,
-.agent-avatar__seeded svg {
+.agent-avatar svg {
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  display: block;
 }
 
 .side__soon {
@@ -4695,15 +4693,25 @@ select:focus {
   flex: none;
   display: grid;
   place-items: center;
-  border: 1px solid var(--line);
-  border-radius: var(--rad-card);
-  background: var(--panel-2);
+  padding: 0;
+  border: none;
+  border-radius: var(--rad-pill);
+  background: none;
+  overflow: visible;
 }
 
-.agent-dialog__avatar img {
-  width: 44px;
-  height: 44px;
-  object-fit: contain;
+.agent-dialog__avatar .agent-avatar {
+  box-shadow: 0 0 0 1px var(--line);
+  transition: box-shadow var(--dur-1);
+}
+
+.agent-dialog__avatar:hover .agent-avatar {
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+.agent-dialog__avatar:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
 }
 
 .agent-dialog__avatar-edit {
@@ -4805,6 +4813,52 @@ select:focus {
   font-family: var(--mono);
 }
 
+/* 头像选择器（新建弹窗）：操作行 + 预设网格 */
+.avatar-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.avatar-picker__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.avatar-picker__auto,
+.avatar-picker__chip,
+.avatar-picker__shuffle {
+  height: 26px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--rad-pill);
+  background: var(--panel-2);
+  color: var(--fg-3);
+  font-size: var(--fs-xs);
+  transition: border-color var(--dur-1), background var(--dur-1), color var(--dur-1);
+}
+
+.avatar-picker__auto:hover,
+.avatar-picker__chip:hover,
+.avatar-picker__shuffle:hover {
+  border-color: var(--line-strong);
+  color: var(--fg);
+}
+
+.avatar-picker__auto.is-on,
+.avatar-picker__chip.is-on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--fg);
+}
+
+.avatar-picker__shuffle {
+  margin-left: auto;
+  color: var(--fg-2);
+}
+
 .avatar-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
@@ -4823,6 +4877,7 @@ select:focus {
   place-items: center;
   border: 1px solid transparent;
   border-radius: var(--rad-ctl);
+  transition: background var(--dur-1), border-color var(--dur-1);
 }
 
 .avatar-grid__item:hover {
@@ -4834,17 +4889,68 @@ select:focus {
   background: var(--raise);
 }
 
-.avatar-grid__item img {
-  width: 28px;
-  height: 28px;
-  object-fit: contain;
+/* 编辑面板（右栏）里的可视化头像块 */
+.avatar-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--rad-ctl);
+  background: var(--panel-2);
 }
 
-.avatar-grid__item--auto {
-  grid-column: span 2;
-  padding: 0 var(--sp-2);
+.avatar-edit__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.avatar-edit__preview {
+  display: inline-flex;
+  flex: none;
+}
+
+.avatar-edit__hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--fg-3);
   font-size: var(--fs-xs);
+}
+
+.avatar-edit__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
+.avatar-edit__auto,
+.avatar-edit__shuffle,
+.avatar-edit__chip {
+  height: 22px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--rad-pill);
+  color: var(--fg-3);
+  font-size: var(--fs-xs);
+  transition: border-color var(--dur-1), background var(--dur-1), color var(--dur-1);
+}
+
+.avatar-edit__auto:hover,
+.avatar-edit__shuffle:hover,
+.avatar-edit__chip:hover {
+  border-color: var(--line-strong);
+  color: var(--fg);
+}
+
+.avatar-edit__auto.is-on,
+.avatar-edit__chip.is-on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--fg);
 }
 
 .mode-picker {

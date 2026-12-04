@@ -16,7 +16,17 @@ import type {
   ProviderAccountViewDto,
   ReasoningEffortDto
 } from '../../../shared/types/ipc.ts'
-import { AVATAR_KEYS } from '../lib/agentAvatar'
+import {
+  AVATAR_PALETTE_IDS,
+  AVATAR_PALETTE_LABELS,
+  AVATAR_VARIANT_LABELS,
+  BORING_AVATAR_VARIANTS,
+  createRandomAvatarSpec,
+  formatAvatarSpec,
+  resolveAgentAvatar,
+  type AvatarPaletteId,
+  type BoringAvatarVariant
+} from '../lib/agentAvatar'
 import ModelPickerPopover from './ModelPickerPopover'
 import {
   MODEL_SERVICES_KEY,
@@ -58,6 +68,12 @@ export default function AssistantPanel({
     []
   )
   const [message, setMessage] = useState<string | null>(null)
+  // 编辑态的头像预览：与保存通道无关，只影响眼前这张图
+  const avatarPreview = resolveAgentAvatar(
+    editingId ?? '',
+    name || 'Agent',
+    avatar === '' ? null : avatar
+  )
   // 同一次「打开设置」只自动展开一次：保存后列表刷新不该把表单又弹回来
   const handledFocus = useRef<string | null>(null)
 
@@ -210,22 +226,89 @@ export default function AssistantPanel({
                     onChange={setPicked}
                   />
                 </label>
-                <label className="assistants__field">
+                <div className="assistants__field">
                   <span className="assistants__field-label">头像</span>
-                  <select
-                    className="assistants__input"
-                    value={avatar}
-                    aria-label="头像"
-                    onChange={(event) => setAvatar(event.target.value)}
-                  >
-                    <option value="">自动匹配</option>
-                    {AVATAR_KEYS.map((key) => (
-                      <option key={key} value={key}>
-                        {key}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  <div className="avatar-edit">
+                    <div className="avatar-edit__head">
+                      <span className="avatar-edit__preview">
+                        <AgentAvatar
+                          agentId={editingId ?? ''}
+                          name={name || 'Agent'}
+                          avatar={avatar === '' ? null : avatar}
+                          size={28}
+                        />
+                      </span>
+                      <div className="avatar-edit__hint">
+                        {avatar === '' ? '自动匹配' : '自定义'}
+                      </div>
+                      <button
+                        className={`avatar-edit__auto${avatar === '' ? ' is-on' : ''}`}
+                        type="button"
+                        aria-pressed={avatar === ''}
+                        onClick={() => setAvatar('')}
+                      >
+                        自动
+                      </button>
+                      <button
+                        className="avatar-edit__shuffle"
+                        type="button"
+                        onClick={() =>
+                          setAvatar(
+                            createRandomAvatarSpec(avatarPreview.variant, avatarPreview.paletteId)
+                          )
+                        }
+                      >
+                        换一个
+                      </button>
+                    </div>
+                    <div className="avatar-edit__row" role="group" aria-label="头像风格">
+                      {BORING_AVATAR_VARIANTS.map((variant: BoringAvatarVariant) => (
+                        <button
+                          key={variant}
+                          className={`avatar-edit__chip${
+                            avatar !== '' && avatarPreview.variant === variant ? ' is-on' : ''
+                          }`}
+                          type="button"
+                          aria-pressed={avatar !== '' && avatarPreview.variant === variant}
+                          onClick={() =>
+                            setAvatar(
+                              formatAvatarSpec(
+                                variant,
+                                avatarPreview.paletteId,
+                                avatarPreview.seed
+                              )
+                            )
+                          }
+                        >
+                          {AVATAR_VARIANT_LABELS[variant]}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="avatar-edit__row" role="group" aria-label="头像配色">
+                      {AVATAR_PALETTE_IDS.map((paletteId: AvatarPaletteId) => (
+                        <button
+                          key={paletteId}
+                          className={`avatar-edit__chip${
+                            avatar !== '' && avatarPreview.paletteId === paletteId ? ' is-on' : ''
+                          }`}
+                          type="button"
+                          aria-pressed={avatar !== '' && avatarPreview.paletteId === paletteId}
+                          onClick={() =>
+                            setAvatar(
+                              formatAvatarSpec(
+                                avatarPreview.variant,
+                                paletteId,
+                                avatarPreview.seed
+                              )
+                            )
+                          }
+                        >
+                          {AVATAR_PALETTE_LABELS[paletteId]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
                 <div className="assistants__actions">
                   <button className="assistants__save" type="button" onClick={() => void save()}>
                     保存
