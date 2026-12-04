@@ -1040,7 +1040,7 @@ test('登录：authenticate 挂起 → 收到 URL 转 waiting → resolve 后自
 })
 
 test('登录：取消会杀掉子进程并转 cancelled', async () => {
-  const harness = await makeService()
+  const harness = await makeService({}, { holdAuthenticate: true })
   try {
     const created = await harness.service.createProfile({ label: '取消号' })
     if (!created.ok) {
@@ -1216,12 +1216,15 @@ test('手动回调：非回环 URL 一律拒（SSRF 门）', async () => {
 
 test('手动回调：合法回环 URL 会由主进程转发', async () => {
   const fetched: string[] = []
-  const harness = await makeService({
-    fetchImpl: (async (input: string | URL | Request) => {
-      fetched.push(String(input))
-      return new Response('ok', { status: 200 })
-    }) as unknown as typeof fetch
-  })
+  const harness = await makeService(
+    {
+      fetchImpl: (async (input: string | URL | Request) => {
+        fetched.push(String(input))
+        return new Response('ok', { status: 200 })
+      }) as unknown as typeof fetch
+    },
+    { holdAuthenticate: true }
+  )
   try {
     const created = await harness.service.createProfile({ label: '回调号' })
     if (!created.ok) {
@@ -1242,11 +1245,14 @@ test('手动回调：合法回环 URL 会由主进程转发', async () => {
 })
 
 test('手动回调：本机端口不可达时如实报失败（不假装成功）', async () => {
-  const harness = await makeService({
-    fetchImpl: (async () => {
-      throw new Error('ECONNREFUSED')
-    }) as unknown as typeof fetch
-  })
+  const harness = await makeService(
+    {
+      fetchImpl: (async () => {
+        throw new Error('ECONNREFUSED')
+      }) as unknown as typeof fetch
+    },
+    { holdAuthenticate: true }
+  )
   try {
     const created = await harness.service.createProfile({ label: '回调号' })
     if (!created.ok) {
@@ -1492,3 +1498,4 @@ test('包装器脚本：Windows .cmd 与 Unix sh 都带 ELECTRON_RUN_AS_NODE', (
   assert.match(unix, /ELECTRON_RUN_AS_NODE=1/)
   assert.match(unix, /"\$@"/)
 })
+
