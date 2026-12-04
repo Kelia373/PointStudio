@@ -113,14 +113,22 @@ export default function RuntimeUsagePopover({
     return () => window.removeEventListener('resize', onResize)
   }, [measurePopover])
 
-  const measureFlyout = useCallback((cardId: string, popoverLeftPx: number): void => {
-    const wanted = Math.round(popoverLeftPx + POPOVER_W + FLYOUT_GAP)
-    // 窄屏时副浮层会超出窗口：夹到 viewport 内，并留出 8px 呼吸位。
-    const maxLeft = window.innerWidth - FLYOUT_W - VIEWPORT_PAD
-    setFlyoutLeft(Math.max(VIEWPORT_PAD, Math.min(wanted, maxLeft)))
-    setOpenCardId(cardId)
-    setSwitchError(null)
-  }, [])
+  const measureFlyout = useCallback(
+    (cardId: string, popoverLeftPx: number): void => {
+      // 必须先取消待关闭的定时器。
+      // 从卡片 A 移到卡片 B 时，A 的 onMouseLeave 已经排了一个 220ms 的关闭任务；
+      // 这里若不清掉，B 刚打开的副浮层会在 220ms 后被 A 留下的定时器关掉，
+      // 表现就是「鼠标明明还停在行上，浮层却凭空消失了」。
+      clearCloseTimer()
+      const wanted = Math.round(popoverLeftPx + POPOVER_W + FLYOUT_GAP)
+      // 窄屏时副浮层会超出窗口：夹到 viewport 内，并留出 8px 呼吸位。
+      const maxLeft = window.innerWidth - FLYOUT_W - VIEWPORT_PAD
+      setFlyoutLeft(Math.max(VIEWPORT_PAD, Math.min(wanted, maxLeft)))
+      setOpenCardId(cardId)
+      setSwitchError(null)
+    },
+    [clearCloseTimer]
+  )
 
   const scheduleFlyoutClose = useCallback((): void => {
     clearCloseTimer()
@@ -214,7 +222,26 @@ export default function RuntimeUsagePopover({
                   <div className="rf-bars">
                     {card.quotas.map((_, index) => renderQuotaRow(card, index))}
                   </div>
-                ) : null}
+                ) : (
+                  // 没有配额条时这张卡不能是空壳。
+                  // 余额型通道（DeepSeek 等）的核心信息是「多少钱 + 赠金/充值」，
+                  // 它没有百分比条，但有真实金额与本地今日消耗，必须照常展示。
+                  <div className="rf-summary">
+                    <div className="rf-summary-head">
+                      <span className="rf-summary-value">{card.heroText}</span>
+                      <span className="rf-bar-reset">{card.footLeft}</span>
+                    </div>
+                    {card.subChips.length > 0 ? (
+                      <div className="rf-summary-chips">
+                        {card.subChips.map((chip) => (
+                          <span key={`${chip.label}:${chip.value}`} className="rt-sub-chip">
+                            {chip.label} <strong>{chip.value}</strong>
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                )}
                 {card.honestNotice !== null ? (
                   <p className="rf-honest">{card.honestNotice}</p>
                 ) : null}
@@ -402,8 +429,24 @@ export default function RuntimeUsagePopover({
 
               <div className="rt-detail-body">
                 {card.barPercent === null ? (
-                  // 没有真实配额：绝不画进度条，只给一行说明。
-                  <div className="rt-honest">{card.footLeft}</div>
+                  // 没有真实配额：绝不画进度条。
+                  // 但「没有条」不等于「没有信息」——余额型通道的赠金/充值、
+                  // 本地账本的今日消耗都算在 subChips 里，必须照常渲染，
+                  // 否则这张卡就只剩一句脚注，等于把数据算完又扔掉。
+                  card.subChips.length > 0 ? (
+                    <div className="rt-detail-foot">
+                      <span className="rt-foot-left">{card.footLeft}</span>
+                      <span className="rt-sub-chips">
+                        {card.subChips.map((chip) => (
+                          <span key={`${chip.label}:${chip.value}`} className="rt-sub-chip">
+                            {chip.label} <strong>{chip.value}</strong>
+                          </span>
+                        ))}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="rt-honest">{card.footLeft}</div>
+                  )
                 ) : (
                   <>
                     <div className="rt-bar-track wide">

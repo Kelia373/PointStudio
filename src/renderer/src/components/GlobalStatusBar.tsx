@@ -68,60 +68,7 @@ export default function GlobalStatusBar({
     }
   }, [])
 
-  /** 拉官方用量与账本。每一路都独立 catch：一家挂了不能拖垮整张浮层。 */
-  const refreshUsage = useCallback(async (list: ProviderAccountViewDto[]): Promise<void> => {
-    if (refreshingRef.current) {
-      return
-    }
-    refreshingRef.current = true
-    setRefreshing(true)
-    setErrorText(null)
-    const configured = list.filter((account) => account.hasKey)
-    const usageResults = await Promise.allSettled(
-      configured.map((account) => window.pointstudio.providers.fetchUsage(account.providerId))
-    )
-    const ledgerResults = await Promise.allSettled([
-      window.pointstudio.providers.readLedger('today'),
-      window.pointstudio.providers.readLedger('7d')
-    ])
-    refreshingRef.current = false
-    if (!mountedRef.current) {
-      return
-    }
-
-    const nextUsages: Record<string, ProviderUsageDto | undefined> = {}
-    const failures: string[] = []
-    usageResults.forEach((result, index) => {
-      const account = configured[index]!
-      if (result.status === 'rejected') {
-        failures.push(account.providerId)
-        return
-      }
-      if (!result.value.ok) {
-        // 真正的失败才记一笔；`kind: 'unsupported'` 会以 ok:true 正常返回，
-        // 由视图模型诚实呈现「未开放查询」，不该被算成错误。
-        failures.push(account.providerId)
-        return
-      }
-      nextUsages[account.providerId] = result.value.value
-    })
-    setUsages(nextUsages)
-
-    const [today, week] = ledgerResults
-    if (today?.status === 'fulfilled') {
-      setLedgerToday(today.value)
-    }
-    if (week?.status === 'fulfilled') {
-      setLedger7d(week.value)
-    }
-
-    if (failures.length > 0) {
-      setErrorText(`${failures.length} 个服务商的官方用量拉取失败，其余数据仍然有效`)
-    }
-    setRefreshing(false)
-  }, [])
-
-  /** 轻量快照：只读状态，不打上游。挂载与浮层打开时都会走。 */
+  /** 轻量快照：只读状态，不打上游。挂载与刷新时都会走。 */
   const loadSnapshot = useCallback(async (): Promise<ProviderAccountViewDto[]> => {
     const [antigravityStatus, accountList, cli] = await Promise.allSettled([
       window.pointstudio.antigravity.status(),
@@ -141,6 +88,73 @@ export default function GlobalStatusBar({
     setAccounts(list)
     return list
   }, [])
+
+  /**
+   * 完整刷新：先重拉三路轻量快照（Antigravity 状态 / 账户列表 / CLI 状态），
+   * 再按**新的**账户列表拉官方用量与账本。
+   *
+   * 顺序是必须的：用户在设置页新增或删除 API Key 后点刷新，
+   * 如果沿用旧的 accounts，新 Key 刷不出来、已删的 Key 还会继续报错——
+   * 这正是「刷新按钮只刷了半程」的缺陷。所以入口只暴露 refreshAll，
+   * 不单独暴露「拉用量」这一步，避免以后又被接错。
+   */
+  const refreshAll = useCallback(async (): Promise<void> => {
+    if (refreshingRef.current) {
+      return
+    }
+    refreshingRef.current = true
+    setRefreshing(true)
+    setErrorText(null)
+    try {
+      const list = await loadSnapshot()
+      const configured = list.filter((account) => account.hasKey)
+      const usageResults = await Promise.allSettled(
+        configured.map((account) => window.pointstudio.providers.fetchUsage(account.providerId))
+      )
+      const ledgerResults = await Promise.allSettled([
+        window.pointstudio.providers.readLedger('today'),
+        window.pointstudio.providers.readLedger('7d')
+      ])
+      if (!mountedRef.current) {
+        return
+      }
+
+      const nextUsages: Record<string, ProviderUsageDto | undefined> = {}
+      const failures: string[] = []
+      usageResults.forEach((result, index) => {
+        const account = configured[index]!
+        if (result.status === 'rejected') {
+          failures.push(account.providerId)
+          return
+        }
+        if (!result.value.ok) {
+          // 真正的失败才记一笔；`kind: 'unsupported'` 会以 ok:true 正常返回，
+          // 由视图模型诚实呈现「未开放查询」，不该被算成错误。
+          failures.push(account.providerId)
+          return
+        }
+        nextUsages[account.providerId] = result.value.value
+      })
+      setUsages(nextUsages)
+
+      const [today, week] = ledgerResults
+      if (today?.status === 'fulfilled') {
+        setLedgerToday(today.value)
+      }
+      if (week?.status === 'fulfilled') {
+        setLedger7d(week.value)
+      }
+
+      if (failures.length > 0) {
+        setErrorText(`${failures.length} 个服务商的官方用量拉取失败，其余数据仍然有效`)
+      }
+    } finally {
+      refreshingRef.current = false
+      if (mountedRef.current) {
+        setRefreshing(false)
+      }
+    }
+  }, [loadSnapshot])
 
   useEffect(() => {
     void loadSnapshot()
@@ -207,8 +221,8 @@ export default function GlobalStatusBar({
       return
     }
     setOpen(true)
-    const list = await loadSnapshot()
-    await refreshUsage(list)
+    // 打开与手动刷新走同一条完整链路，避免两条路径行为分叉。
+    await refreshAll()
   }
 
   const summary = buildRuntimeUsageSummary({
@@ -266,7 +280,7 @@ export default function GlobalStatusBar({
           errorText={errorText}
           onDirectionChange={setDirection}
           onModeChange={setMode}
-          onRefresh={() => void refreshUsage(accounts)}
+          onRefresh={() => void refreshAll()}
           onOpenSettings={(section) => {
             setOpen(false)
             onOpenSettings(section)

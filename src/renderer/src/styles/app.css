@@ -1371,6 +1371,35 @@ select:focus {
   color: var(--text-3);
 }
 
+/* 无配额条时的摘要块（余额型通道）：主值 + 脚注 + 子指标，
+   用与进度条一致的行距，避免这张卡看起来比有条的卡「空一截」。 */
+.rf-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.rf-summary-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.rf-summary-value {
+  font-family: var(--mono);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.rf-summary-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
 .rf-bars {
   display: flex;
   flex-direction: column;
