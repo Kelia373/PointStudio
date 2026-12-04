@@ -102,6 +102,7 @@ import {
 import type { RouteDecisionDto, HandoffEnvelopeDto } from '../../../shared/types/ipc.ts'
 import Composer from './Composer'
 import EmptyState from './EmptyState'
+import GlobalStatusBar from './GlobalStatusBar'
 import Icon from './Icon'
 import SecondaryPane from './SecondaryPane'
 import SettingsPage from './SettingsPage'
@@ -112,6 +113,7 @@ import Sidebar from './Sidebar'
 import WorkspacePanel from './WorkspacePanel'
 import StepRail from './StepRail'
 import WorkbenchTopbar from './WorkbenchTopbar'
+import type { SettingsSectionId } from '../lib/settingsNav'
 import RightContextPanel, { type RightPanelTab } from './RightContextPanel'
 import Inspector, { type InspectorTab } from './Inspector'
 import PointsBoardFullscreen from './PointsBoardFullscreen'
@@ -261,7 +263,9 @@ export default function ChatPanel() {
   const [inspTab, setInspTab] = useState<InspectorTab>('context')
   // 右栏「智能体」是上下文 tab：只有从 Agent Bench 进来才出现
   const [agentTabOpen, setAgentTabOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  // 设置页：null = 关闭；否则是「打开并落到哪个二级页」。
+  // 底栏的两个入口各自带明确目标，所以这里存 section 而不只是一个布尔。
+  const [settingsSection, setSettingsSection] = useState<SettingsSectionId | null>(null)
   // 主舞台页面：'chat' 或注册表里的页面 id（插件页 / 内置功能页）
   const [activePage, setActivePage] = useState(CHAT_PAGE)
   // 顶部浏览器式页签：开/关/激活都在 lib/workspaceTabs 的纯函数里
@@ -1784,7 +1788,6 @@ export default function ChatPanel() {
             }}
             onRemoveAgent={removeAgent}
             onPasteAgent={pasteAgent}
-            onOpenSettings={() => setSettingsOpen(true)}
             onOpenWorkspace={() => setDrawer('workspace')}
             activePage={activePage}
             onNavigate={navigateToPage}
@@ -1809,13 +1812,6 @@ export default function ChatPanel() {
             onRenameProject={(id, name) => void renameProject(id, name)}
             onUnmountProject={(id) => void unmountProject(id)}
             onInspectProject={() => setDrawer('workspace')}
-            // CLI 运行时状态：只知道「本机是否装了可用的 command-code」不够，
-            // 这里如实显示当前是否有一条在跑——不跑时说「空闲」，不冒充在线。
-            // 主壳不再有 CLI 舞台页，所以恒为「空闲」——等终端集成进画布再接真实状态。
-            cliRuntimeLabel="CLI 运行时 · 空闲"
-            cliRuntimeOnline={false}
-            sessionCount={conversations.length}
-            appVersion={`Electron ${window.pointstudio.electronVersion}`}
           onOpenGroupChat={(group) => void openGroupChat(group)}
           onOpenAgentHome={(agentId) => void openAgentHome(agentId)}
           onCreateAgentTopic={(agentId) => void createAgentTopic(agentId)}
@@ -2264,7 +2260,7 @@ export default function ChatPanel() {
               topOption={{ value: AUTO_ROUTE_MODEL, label: '🐼 Auto · 协同路由' }}
               compact
               onChange={(selection) => void applyComposerSelection(selection)}
-              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSettings={() => setSettingsSection('model-services')}
             />
           ),
           mentionCandidates: composerModelPolicy.mode === 'locked-group' ? mentionCandidates : [],
@@ -2514,15 +2510,26 @@ export default function ChatPanel() {
         }}
       />
         </div>
-      {/* ---- 三栏结束（workbench-body 闭合）。以下为覆盖层，不参与三栏布局 ---- */}
+      {/* ---- 三栏结束（workbench-body 闭合）---- */}
+
+      {/* 全局 32px 底栏：顶栏 + 三栏主体 + 底栏 = 100vh，页面本身不滚动。
+          它必须在这里而不是三栏里面，否则折叠左栏时它会跟着一起消失。 */}
+      <GlobalStatusBar
+        sessionCount={conversations.length}
+        appVersion={`Electron ${window.pointstudio.electronVersion}`}
+        onOpenSettings={(section) => setSettingsSection(section ?? 'model-services')}
+      />
+
+      {/* ---- 以下为覆盖层，不参与三栏布局 ---- */}
 
       <Slot name="shell.overlay" props={{}} />
 
-      {settingsOpen ? (
+      {settingsSection !== null ? (
         <SettingsPage
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => setSettingsSection(null)}
           appearance={appearance}
           onAppearanceChange={setAppearance}
+          initialSection={settingsSection}
         />
       ) : null}
 

@@ -31,6 +31,8 @@ import users from '../assets/icons/users.svg?raw'
 import maximize2 from '../assets/icons/maximize-2.svg?raw'
 import lock from '../assets/icons/lock.svg?raw'
 import gauge from '../assets/icons/gauge.svg?raw'
+import refreshCw from '../assets/icons/refresh-cw.svg?raw'
+import arrowUpDown from '../assets/icons/arrow-up-down.svg?raw'
 
 const PATHS = {
   search,
@@ -59,7 +61,9 @@ const PATHS = {
   pin,
   'maximize-2': maximize2,
   lock,
-  gauge
+  gauge,
+  'refresh-cw': refreshCw,
+  'arrow-up-down': arrowUpDown
 } as const
 
 export type IconName = keyof typeof PATHS

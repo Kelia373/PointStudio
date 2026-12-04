@@ -88,14 +88,23 @@ function splitModels(text: string): string[] {
 export default function SettingsPage({
   onClose,
   appearance,
-  onAppearanceChange
+  onAppearanceChange,
+  initialSection
 }: {
   onClose: () => void
   /** 外观四轴：由主壳持有，设置页只做受控渲染与上报。 */
   appearance?: AppearanceState
   onAppearanceChange?: (next: AppearanceState) => void
+  /**
+   * 打开时直接落在哪个二级页。
+   * 底栏的「使用详情与历史」要进用量页、「管理账户与 API Key…」要进模型服务页，
+   * 否则用户点一个带明确指向的入口，落地后还得自己在 6 组目录里再找一遍。
+   */
+  initialSection?: SettingsSectionId
 }) {
-  const [sectionId, setSectionId] = useState<SettingsSectionId>('model-services')
+  const [sectionId, setSectionId] = useState<SettingsSectionId>(() =>
+    findSettingsSection(initialSection ?? 'model-services').id
+  )
   const [query, setQuery] = useState('')
   const [services, setServices] = useState<ModelServicesState>(() =>
     parseModelServicesState(window.localStorage.getItem(MODEL_SERVICES_KEY))
@@ -148,6 +157,15 @@ export default function SettingsPage({
   useEffect(() => {
     window.localStorage.setItem(MODEL_SERVICES_KEY, serializeModelServicesState(services))
   }, [services])
+
+  // 底栏可以在设置已打开的情况下再点另一个入口（浮层一直开着）。
+  // 那时组件不重新挂载，只换 prop——必须把 sectionId 跟过去，
+  // 否则界面上还是上一次那一页，用户以为按钮没反应。
+  useEffect(() => {
+    if (initialSection !== undefined) {
+      setSectionId(findSettingsSection(initialSection).id)
+    }
+  }, [initialSection])
 
   useEffect(() => {
     void (async () => {

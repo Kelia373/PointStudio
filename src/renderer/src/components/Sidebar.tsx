@@ -37,7 +37,6 @@ import { buildAgentMenuItems, type AgentMenuAction } from '../lib/agentMenu'
 import { computeAgentBenchStatus, computeAgentWorkerLanes, LIGHT_LABEL } from '../lib/dispatchFilter'
 import type { PlanRunStatus } from '../lib/planRunState'
 import { nextActivePage } from '../lib/pageNav'
-import { appbarRight } from '../lib/appbarStatus'
 import { filterBuckets, partitionConversations } from '../lib/conversationBuckets'
 import { buildAgentBenchView, type AgentBenchFilter } from '../lib/agentGroups'
 import {
@@ -77,7 +76,6 @@ export default function Sidebar({
   onSetAgentEnabled,
   onRemoveAgent,
   onPasteAgent,
-  onOpenSettings,
   onOpenWorkspace,
   activePage,
   onNavigate,
@@ -99,13 +97,7 @@ export default function Sidebar({
   onAddProject,
   onRenameProject,
   onUnmountProject,
-  onInspectProject,
-  /** CLI 运行时连接状态：驱动左栏底部的运行时指示点（原型 sb-footer）。 */
-  cliRuntimeLabel = null,
-  cliRuntimeOnline = false,
-  /** 会话总数：底栏已并入顶栏，用户仍要能看到「有多少个会话」。 */
-  sessionCount = 0,
-  appVersion = null
+  onInspectProject
 }: {
   conversations: ConversationDto[]
   assistants: AssistantDto[]
@@ -123,7 +115,6 @@ export default function Sidebar({
   onRemoveAgent: (id: string) => Promise<void>
   /** 粘贴：创建成功后返回新 Agent，界面据此直接进入重命名。 */
   onPasteAgent: (payload: AgentClipPayload) => Promise<{ id: string; name: string } | null>
-  onOpenSettings: () => void
   /** 打开工作区面板：导入文件供检索引用。 */
   onOpenWorkspace: () => void
   /** 当前主舞台页面，用于高亮功能项。 */
@@ -164,13 +155,6 @@ export default function Sidebar({
   onRenameProject?: (id: string, name: string) => void
   onUnmountProject?: (id: string) => void
   onInspectProject?: (id: string) => void
-  /** CLI 运行时连接状态文案；null 表示不显示这一项。 */
-  cliRuntimeLabel?: string | null
-  cliRuntimeOnline?: boolean
-  /** 会话总数（渲染「N 个会话」）。 */
-  sessionCount?: number
-  /** 应用版本号，随会话数一起显示（缺省不显示版本段）。 */
-  appVersion?: string | null
 }) {
   const [keyword, setKeyword] = useState('')
   // 新建会话时的默认 Agent：跟随当前打开的会话，没有就用内置通用助手。
@@ -1627,24 +1611,6 @@ export default function Sidebar({
         : null}
 
       <Slot name="sidebar.bottom" props={{}} />
-
-      <div className="side__foot">
-        <button className="side__act" type="button" onClick={onOpenSettings} title="设置">
-          <Icon name="settings" className="side__act-icon" />
-          <span className="side__act-label">设置</span>
-        </button>
-        {/* 运行时状态：承接自被删的底部 appbar，原型 sb-footer 同位置 */}
-        {cliRuntimeLabel !== null ? (
-          <span className="side__runtime" title="本机 CLI 运行时连接状态">
-            <i className={`status-dot ${cliRuntimeOnline ? 'green' : 'idle'}`} aria-hidden="true" />
-            <span className="side__runtime-label">{cliRuntimeLabel}</span>
-          </span>
-        ) : null}
-        {/* 会话总数与版本：底栏删掉后，这条用户可见信息不能跟着消失 */}
-        <span className="side__runtime side__runtime--meta" title="会话总数与应用版本">
-          <span className="side__runtime-label">{appbarRight({ sessionCount, version: appVersion })}</span>
-        </span>
-      </div>
 
       {createDefaults !== null ? (
         <SessionCreatePopover

@@ -194,6 +194,53 @@ html[data-theme='light'][data-light='vivid'] {
 /* ------------------------------------------------------------ 应用点
    组件挂 class 就拿到对应档位的光；离开档位自动归零，不需要组件知道档位。 */
 
+/* 悬浮浮层与卡片：只认 token，档位切换自动跟着变。
+   off 档 --shadow-pop / --shadow-card 都是 none，于是这里等价于「零阴影」；
+   standard / vivid 档 token 自带 1px 顶内高光 + 双层柔影，不用在这儿再叠一条。 */
+.elevated-float {
+  box-shadow: var(--shadow-pop);
+}
+
+.elevated-card {
+  box-shadow: var(--shadow-card);
+}
+
+/* 状态点四档联动：颜色永远取自语义通道，光只在 soft 及以上出现。
+   写在这里而不是 app.css，是因为它属于「光」这一层；
+   app.css 只负责尺寸与底色，两者职责不重叠。 */
+.status-dot.green {
+  color: var(--green);
+}
+
+.status-dot.amber {
+  color: var(--amber);
+}
+
+.status-dot.accent {
+  color: var(--accent);
+}
+
+/* 呼吸微光：soft / standard / vivid 三档都有，颜色跟着点自身走 */
+.status-dot.green.pulse,
+.status-dot.amber.pulse {
+  box-shadow: var(--lux-dot-glow);
+}
+
+/* off 档：零发光、零阴影、零动画，连浮层的位移都归零。
+   这是「剃刀般锋利」的一档：界面只有平面与 1px 线。
+   浮层用关键帧入场（见 app.css 的 rt-pop-enter / rf-enter），
+   所以这里必须同时关掉动画，只写 transform: none 拦不住关键帧的中间帧。 */
+html[data-light='off'] .status-dot.pulse {
+  animation: none;
+  box-shadow: none;
+}
+
+html[data-light='off'] .runtime-popover,
+html[data-light='off'] .runtime-flyout {
+  transform: none;
+  animation: none;
+}
+
 /* 输入框：standard 起有顶内高光；运行 / 聚焦时再叠 accent 溢光 */
 .lux-composer {
   box-shadow: var(--shadow-composer);

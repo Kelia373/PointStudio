@@ -23,6 +23,9 @@
   /* 画布顶部轻量条：主画布 .canvas-bar 与副画布 .secondary__bar 共用同一高度，
      两张画布的工具栏永远齐平 */
   --canvas-bar-h: 34px;
+  /* 全局底栏：与顶栏 42px 对称的一条 32px 常驻状态栏。
+     底栏承载「设置 / 运行时用量 / 会话数与版本」，不再是左栏的脚注。 */
+  --statusbar-h: 32px;
   /* 左栏可拖拽区间 */
   --side-min: 200px;
   --side-max: 360px;
@@ -37,6 +40,9 @@
   --rad-card: 12px;
   --rad-lg: 16px;
   --rad-pill: 999px;
+  /* 悬浮卡（用量浮层 / 二级详情浮层）：比卡片再大一档，
+     是「浮在界面之上」的东西，圆角跟着放大才不像贴了一张纸。 */
+  --rad-float: 14px;
 
   /* ---- 密度倍率：只缩放间距，不动字号（字号由「字体与字号」单独管） ----
      compact 0.85 / default 1 / cozy 1.15，在下面按 data-density 覆盖。
@@ -78,6 +84,8 @@
 
   --dur-pulse: 1600ms;
   --dur-blink: 1000ms;
+  /* 刷新图标的一圈旋转：比 --dur-hero 稍长，肉眼能看清「在转」 */
+  --dur-spin: 550ms;
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
   --ease-in: cubic-bezier(0.3, 0, 1, 1);
   --ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
@@ -160,6 +168,22 @@ html[data-theme='dark'] {
   --shadow-composer: 0 4px 20px rgba(0, 0, 0, 0.24);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.32);
 
+  /* 语义通道的柔底与描边：用 --green/--amber/--red 现场混出来，
+     保证「胶囊底色」永远跟着语义色走，不再另外抄一份 rgb。
+     透明度按深色底反复调过：低于 10% 在 #1a1b1f 上几乎看不见。 */
+  --green-soft: color-mix(in srgb, var(--green) 14%, transparent);
+  --green-border: color-mix(in srgb, var(--green) 28%, transparent);
+  --amber-soft: color-mix(in srgb, var(--amber) 14%, transparent);
+  --amber-border: color-mix(in srgb, var(--amber) 30%, transparent);
+  --red-soft: color-mix(in srgb, var(--red) 14%, transparent);
+  --red-border: color-mix(in srgb, var(--red) 30%, transparent);
+
+  /* accent 的第二档柔底：比 --accent-soft 更淡，用在「整块被选中」的背景上
+     （主浮层激活的入口按钮、套餐胶囊）。 */
+  --accent-soft-2: color-mix(in srgb, var(--accent) 8%, transparent);
+  /* 柔底必须有配套描边，否则深色底上是一块没有边界的雾。 */
+  --accent-border: var(--accent-line);
+
   /* 焦点光晕（输入框 focus-within） */
   --halo: rgba(255, 255, 255, 0.06);
 }
@@ -202,6 +226,17 @@ html[data-theme='light'] {
   --shadow-pop: 0 12px 28px rgba(16, 18, 24, 0.12);
   --shadow-composer: 0 2px 12px rgba(16, 18, 24, 0.06);
   --shadow-card: 0 1px 2px rgba(16, 18, 24, 0.06);
+
+  /* 浅色底上同一档透明度会显得脏，压到 10% / 24% 左右才和深色观感一致 */
+  --green-soft: color-mix(in srgb, var(--green) 10%, transparent);
+  --green-border: color-mix(in srgb, var(--green) 24%, transparent);
+  --amber-soft: color-mix(in srgb, var(--amber) 10%, transparent);
+  --amber-border: color-mix(in srgb, var(--amber) 26%, transparent);
+  --red-soft: color-mix(in srgb, var(--red) 10%, transparent);
+  --red-border: color-mix(in srgb, var(--red) 26%, transparent);
+
+  --accent-soft-2: color-mix(in srgb, var(--accent) 6%, transparent);
+  --accent-border: var(--accent-line);
 
   --halo: rgba(15, 18, 25, 0.06);
 }
@@ -356,6 +391,7 @@ html[data-theme='light'] {
 
     --dur-pulse: 0ms;
     --dur-blink: 0ms;
+    --dur-spin: 0ms;
     --stagger: 0ms;
   }
 }
