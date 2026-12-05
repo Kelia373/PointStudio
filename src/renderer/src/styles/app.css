@@ -8796,64 +8796,332 @@ select:focus {
 /* 开发期外观快切（三个色盘圆点 + 光效下拉）随顶栏极简化一并撤掉：
    外观调试改走「设置 → 外观」，正式构建与开发构建都只剩这一条路径。 */
 
-/* 反重力 Antigravity（设置 → 模型服务）。全部走 tokens.css 语义 token：
-   零裸色值、零裸毫秒；对比度由 --text / --text-2 / --text-3 阶梯保证。 */
-.agy-card {
+/* 反重力 Antigravity（设置 → AI Agent）。全部走 tokens.css 语义 token：
+   零裸色值、零裸毫秒；对比度由 --text / --text-2 / --text-3 阶梯保证。
+
+   拆成两组是因为设置页把它拆成了两页：
+   - `.agents-*`：「代理」页的运行时卡片（装没装、从哪来、验没验活）；
+   - `.agy-*`：「AI 提供商账户」页的账号列表、认证方式与 7 态流程。
+   两页共用 .settings-* 的输入与按钮，不各写一套。 */
+
+.agents-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agents-card {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
   padding: var(--sp-3);
-  margin-bottom: var(--sp-4);
   border: 1px solid var(--border-strong);
   border-radius: var(--rad-card);
   background: var(--surface);
 }
 
-.agy-card__head {
+.agents-card__head {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
 }
 
-.agy-card__logo {
+.agents-card__logo {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   flex: none;
   border-radius: var(--rad-ctl);
   background: var(--accent-soft);
   color: var(--accent);
 }
 
-.agy-card__title {
+.agents-card__title {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
+  flex: 1;
   min-width: 0;
 }
 
-.agy-card__title h3 {
+.agents-card__name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.agents-card__sub {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+/* ACP 标签：说明这是「走 ACP 协议接入的运行时」，与 API 直连区分开。 */
+.agents-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--rad-xs);
+  background: var(--accent-soft);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--accent);
+}
+
+.agents-pill {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 20px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--rad-pill);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.agents-pill.is-ok {
+  border-color: var(--green-border);
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.agents-pill.is-warn {
+  border-color: var(--amber-border);
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.agents-pill.is-off {
+  border-color: var(--border);
+  background: var(--surface-3);
+  color: var(--text-3);
+}
+
+.agents-pill.is-on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.agents-note {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.agents-note.is-warn {
+  color: var(--amber);
+}
+
+.agents-kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--sp-1) var(--sp-3);
+  font-size: var(--fs-sm);
+}
+
+.agents-kv__k {
+  color: var(--text-3);
+}
+
+.agents-kv__v {
+  min-width: 0;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agents-kv__v--mono {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+}
+
+.agents-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.agents-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.agents-inline .settings__input {
+  flex: 1;
+  min-width: 0;
+}
+
+.agents-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.agents-progress__bar {
+  height: 4px;
+  border-radius: var(--rad-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.agents-progress__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--rad-pill);
+  background: var(--accent);
+  transition: width var(--dur-panel) var(--ease-out);
+}
+
+.agents-progress__fill.is-error {
+  background: var(--red);
+}
+
+.agents-progress__text {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.agents-progress__text.is-error {
+  color: var(--red);
+}
+
+/* 卡片底部那一行「当前关联账号 + 管理账号 →」：把运行时和账号的关系讲清楚。 */
+.agents-account {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border);
+}
+
+.agents-account__text {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  flex: 1;
+  min-width: 0;
+}
+
+.agents-account__k {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.agents-account__v {
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agents-account__go {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex: none;
+  height: 24px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--rad-pill);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  transition:
+    color var(--dur-hover) var(--ease-out),
+    background var(--dur-hover) var(--ease-out);
+}
+
+.agents-account__go:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* ---------------------------------------------------------------- 账户页分段 */
+
+.accounts-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--rad-card);
+  background: var(--surface);
+}
+
+/* 从「代理」页跳过来时的落点提示：只闪一次，不长期高亮。 */
+.accounts-section.is-focused {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.accounts-section__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.accounts-section__head h3 {
   margin: 0;
   font-size: var(--fs-h3);
   font-weight: 600;
   color: var(--text);
 }
 
-.agy-card__title span {
+.accounts-section__hint {
   font-size: var(--fs-xs);
   color: var(--text-3);
 }
 
-.agy-card__honest {
-  padding: var(--sp-2) var(--sp-3);
-  border-left: 2px solid var(--accent-line);
-  border-radius: var(--rad-xs);
-  background: var(--bg-inset);
+.accounts-provider {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
 }
 
-.agy-section {
+.accounts-provider__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.accounts-provider__title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.accounts-provider__name {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.accounts-provider__sub {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.accounts-block {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
@@ -8861,78 +9129,17 @@ select:focus {
   border-top: 1px solid var(--border);
 }
 
-.agy-section__head {
+.accounts-block__head {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
 }
 
-.agy-section__head h4 {
+.accounts-block__head h4 {
   margin: 0;
   font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text);
-}
-
-.agy-section__hint {
-  font-size: var(--fs-xs);
-  color: var(--text-3);
-}
-
-.agy-badge {
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  padding: 0 var(--sp-2);
-  margin-left: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--rad-pill);
-  font-size: var(--fs-xs);
-  color: var(--text-3);
-}
-
-.agy-badge.is-on {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.agy-badge.is-ok {
-  border-color: var(--green);
-  color: var(--green);
-}
-
-.agy-badge.is-warn {
-  border-color: var(--amber);
-  color: var(--amber);
-}
-
-.agy-badge.is-off {
-  color: var(--text-faint);
-}
-
-.agy-kv {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--sp-1) var(--sp-3);
-  font-size: var(--fs-sm);
-}
-
-.agy-kv__k {
-  color: var(--text-3);
-}
-
-.agy-kv__v {
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.agy-kv__v--mono {
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  color: var(--text-2);
 }
 
 .agy-actions {

@@ -337,7 +337,7 @@ function buildAntigravityCard(
     quotas,
     honestNotice,
     savedAccounts,
-    settingsSection: 'model-services'
+    settingsSection: 'provider-accounts'
   }
 }
 
@@ -370,7 +370,7 @@ function buildApiCard(
     accountSubtitle: account.baseUrl !== '' ? account.baseUrl : null,
     honestNotice: null as string | null,
     savedAccounts: [] as RuntimeSavedAccountVm[],
-    settingsSection: 'model-services' as SettingsSectionId
+    settingsSection: 'provider-accounts' as SettingsSectionId
   }
 
   const todayTokens = ledgerBucketTokens(ledgerToday, account.providerId)
@@ -442,7 +442,7 @@ function buildApiCard(
       ].slice(0, 2),
       quotas: [],
       honestNotice: available ? null : '账户当前不可用（平台返回 is_available=false）',
-      settingsSection: 'model-services'
+      settingsSection: 'provider-accounts'
     }
   }
 
@@ -468,7 +468,7 @@ function buildApiCard(
     subChips: [],
     quotas: [],
     honestNotice: unsupportedNote,
-    settingsSection: 'model-services'
+    settingsSection: 'provider-accounts'
   }
 }
 
@@ -494,7 +494,7 @@ function buildPlaceholderCard(): RuntimeProviderCardVm {
     quotas: [],
     honestNotice: '还没有绑定任何 API 服务商：需要在设置里填入 Key 才能读取官方用量。',
     savedAccounts: [],
-    settingsSection: 'model-services'
+    settingsSection: 'provider-accounts'
   }
 }
 
