@@ -38,6 +38,20 @@ export interface AcpJsonRpcClientOptions {
   spawnOptions: AcpSpawnOptions
   /** 单次请求超时；ACP 的 initialize 在冷启动机器上可能接近 10 秒。 */
   requestTimeoutMs?: number
+  /**
+   * stderr 每来一行回调一次（已去掉行尾换行）。
+   *
+   * 为什么协议层要给这个口子：官方 `agy_acp_server` 把 OAuth 授权链接
+   * **只打在 stderr**，既不通过 ACP 通知推，也不 resolve `authenticate`。
+   * 只在协议层 `console.warn` 掉，业务层就永远拿不到 URL，
+   * 界面上表现为「一直卡在正在启动运行时」。
+   */
+  onStderr?: (line: string) => void
+  /**
+   * stderr 的**原始块**回调（未切行）。授权链接可能和别的日志拼在同一块里，
+   * 按块扫比按行更不容易漏。两者互不替代，服务层按需要各扫一次。
+   */
+  onStderrChunk?: (chunk: string) => void
 }
 
 export interface AcpNotification {
@@ -130,6 +144,8 @@ export class AcpJsonRpcClient {
   private readonly notificationListeners = new Set<(notification: AcpNotification) => void>()
   private readonly splitter = new LineSplitter()
   private readonly stderrSplitter = new LineSplitter()
+  private readonly stderrListener: ((line: string) => void) | null
+  private readonly stderrChunkListener: ((chunk: string) => void) | null
   private nextId = 1
   private closed = false
   /** 退出原因只记一次，避免 exit + error 两个事件把 code 覆盖成 null。 */
@@ -137,6 +153,8 @@ export class AcpJsonRpcClient {
 
   constructor(options: AcpJsonRpcClientOptions) {
     this.timeoutMs = options.requestTimeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.stderrListener = options.onStderr ?? null
+    this.stderrChunkListener = options.onStderrChunk ?? null
     const spawnImpl = options.spawnOptions.spawnImpl ?? defaultSpawn
     try {
       this.child = spawnImpl(options.spawnOptions)
@@ -224,11 +242,17 @@ export class AcpJsonRpcClient {
   }
 
   private onStderr(chunk: string): void {
+    // 原始块先给出去：授权链接可能和别的日志拼在同一块里，按块扫不易漏。
+    this.stderrChunkListener?.(chunk)
     for (const line of this.stderrSplitter.push(chunk)) {
       const trimmed = line.trim()
-      if (trimmed !== '') {
-        console.warn('[acp] stderr:', trimmed.slice(0, 400))
+      if (trimmed === '') {
+        continue
       }
+      // 先交给业务层：它才是需要这行内容的人（授权链接就在 stderr 里）。
+      this.stderrListener?.(trimmed)
+      // 仍然写日志：运行时的诊断信息对排查有用，但不能替代上面那条通路。
+      console.warn('[acp] stderr:', trimmed.slice(0, 400))
     }
   }
 

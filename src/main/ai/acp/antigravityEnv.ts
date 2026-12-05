@@ -27,7 +27,10 @@ export const HOST_ENV_KEYS_STRIPPED: readonly string[] = [
   'GOOGLE_GENAI_USE_GCA',
   'CLOUDSDK_CONFIG',
   'CLOUDSDK_CORE_PROJECT',
-  'CLOUDSDK_COMPUTE_REGION'
+  'CLOUDSDK_COMPUTE_REGION',
+  // 官方运行时的账号根目录。留着宿主值 = 所有 Profile 共用同一份登录态，
+  // 多账号隔离直接失效（运行时自己的启动日志：`Gemini home resolved to ...`）。
+  'GEMINI_HOME'
 ]
 
 /** 前缀剥离：`AGY_ACP_*` 全部，再由我们按需重新注入。 */
@@ -48,6 +51,13 @@ export interface AntigravityProfileDirs {
   config: string
   data: string
   cache: string
+  /**
+   * 运行时自己的账号根（`$GEMINI_HOME`）。
+   *
+   * 单独一层而不是直接复用 `home`：官方运行时会在这个目录下建 `antigravity-acp/`，
+   * 与用户的 dotfiles 混在一起既难清理，也难解释「删账号到底删了什么」。
+   */
+  geminiHome: string
 }
 
 export function buildProfileDirs(userDataDir: string, profileId: string): AntigravityProfileDirs {
@@ -57,7 +67,8 @@ export function buildProfileDirs(userDataDir: string, profileId: string): Antigr
     home: join(root, 'home'),
     config: join(root, 'xdg-config'),
     data: join(root, 'xdg-data'),
-    cache: join(root, 'xdg-cache')
+    cache: join(root, 'xdg-cache'),
+    geminiHome: join(root, 'gemini-home')
   }
 }
 
@@ -106,6 +117,11 @@ export function buildIsolatedAntigravityEnv(
   // 1) 强制项：文件存储 + 无缓冲输出（子进程日志要能实时读到）。
   out['AGY_ACP_FORCE_FILE_STORAGE'] = '1'
   out['PYTHONUNBUFFERED'] = '1'
+  // 垫片用 `BROWSER = "<electron>" "<shim.cjs>" %s` 直传 argv（Windows 上唯一
+  // 不被 cmd 切掉 `&` 的形态，见 browserShim），而这条形态没法在命令里塞环境变量。
+  // 所以由父进程把它放进环境，垫片作为子进程继承——否则 Electron 会当 GUI 起来，
+  // 弹一个空窗口而不是把 URL 交回来。只影响 Electron 二进制，运行时自己不看它。
+  out['ELECTRON_RUN_AS_NODE'] = '1'
 
   // 2) 目录隔离：HOME 一改，运行时自己写的 SSO / token 缓存就落进 Profile 目录。
   out['HOME'] = profileDirs.home
@@ -113,6 +129,10 @@ export function buildIsolatedAntigravityEnv(
   out['XDG_CONFIG_HOME'] = profileDirs.config
   out['XDG_DATA_HOME'] = profileDirs.data
   out['XDG_CACHE_HOME'] = profileDirs.cache
+  // 官方运行时优先读 $GEMINI_HOME；只隔离 HOME 时它仍可能照宿主值走
+  // （启动日志里那句 `Gemini home resolved to ...` 就是这个分叉点）。
+  // 所以这里必须显式注入 Profile 独占目录，而不是「指望它回退到 HOME」。
+  out['GEMINI_HOME'] = profileDirs.geminiHome
 
   // 3) 垫片：登录页 URL 必须回到我们手里。
   out['BROWSER'] = browserShimPath
