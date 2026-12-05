@@ -174,6 +174,14 @@ interface Harness {
   opened: string[]
   events: unknown[]
   advance: (iso: string) => void
+  /**
+   * 模拟垫片的回环 POST。
+   *
+   * 真的往 `POINTSTUDIO_BROWSER_SHIM_ENDPOINT` 发一次请求，而不是直接调服务内部方法：
+   * 要验的正是「回环这条路有没有和 stderr 那条走同一道白名单与去重」，
+   * 绕过 HTTP 层就等于把被测的东西替换掉了。
+   */
+  postToReceiver: (url: string) => Promise<void>
   cleanup: () => Promise<void>
 }
 
@@ -192,6 +200,8 @@ async function makeService(
   const spawnArgs: string[][] = []
   const events: unknown[] = []
   let clock = '2026-12-04T00:00:00.000Z'
+  /** 最近一次 spawn 的完整环境（含垫片回环地址）。 */
+  let lastEnv: Record<string, string | undefined> = {}
 
   // 每个测试都要有一个可用的托管运行时：造一份最小安装标记。
   const versionDir = join(dir, 'agent-runtimes', 'antigravity', '1.5.2')
@@ -238,6 +248,8 @@ async function makeService(
     fetchImpl: (async () => new Response('ok', { status: 200 })) as unknown as typeof fetch,
     spawn: (spawnOptions, hooks) => {
       spawnArgs.push([...(spawnOptions.args ?? [])])
+      // 记下这一次的真实环境：回环端点地址只有从这里才拿得到。
+      lastEnv = (spawnOptions.env ?? {}) as Record<string, string | undefined>
       return fake.spawn(spawnOptions, hooks)
     },
     resolveOnPath: () => options.resolveOnPath ?? null,
@@ -255,6 +267,16 @@ async function makeService(
     events,
     advance: (iso: string) => {
       clock = iso
+    },
+    postToReceiver: async (url: string) => {
+      const endpoint = lastEnv['POINTSTUDIO_BROWSER_SHIM_ENDPOINT']
+      assert.ok(endpoint, '服务必须把回环地址交给垫片（否则这条路径根本不存在）')
+      const response = await fetch(`${endpoint}/browser`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url })
+      })
+      assert.equal(response.status, 204, '回环端点应回 204')
     },
     cleanup: async () => {
       service.dispose()
@@ -1333,6 +1355,57 @@ test('登录：stderr 的 URL 也要过 seq 守门，旧流程的迟到链接不
     )
     assert.deepEqual(harness.opened, [], '已取消的流程不该再打开浏览器')
     assert.equal((await harness.service.status()).authFlow.phase, 'cancelled')
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+test('登录：stderr 与垫片回环拿的是同一条 URL 时只打开一次浏览器', async () => {
+  const harness = await makeService({}, { holdAuthenticate: true })
+  try {
+    const created = await harness.service.createProfile({ label: '双路号' })
+    if (!created.ok) {
+      return
+    }
+    // 让垫片的回环端点真的起来，才能模拟「stderr 先到、POST 后到」。
+    await harness.service.startAuth(created.value.id)
+    const client = harness.clients[0]!
+
+    const authUrl =
+      'https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=dual' +
+      '&redirect_uri=http%3A%2F%2F127.0.0.1%3A4809%2F&state=dual&prompt=consent'
+
+    // 1) 运行时 stderr 先到 → 切 waiting + 打开一次。
+    client.writeStderr(`Open the following link to authenticate the ACP server: ${authUrl}`)
+    assert.equal((await harness.service.status()).authFlow.phase, 'waiting')
+    assert.deepEqual(harness.opened, [authUrl])
+
+    // 2) 几十毫秒后垫片的 POST 才到（同一 URL）：不该再开第二个标签。
+    await harness.postToReceiver(authUrl)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    assert.deepEqual(harness.opened, [authUrl], '同一条 URL 只允许打开一次浏览器')
+    assert.equal((await harness.service.status()).authFlow.authUrl, authUrl)
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+test('登录：垫片与 stderr 两条路都过白名单，回环来的可疑链接不打开', async () => {
+  const harness = await makeService({}, { holdAuthenticate: true })
+  try {
+    const created = await harness.service.createProfile({ label: '白名单号' })
+    if (!created.ok) {
+      return
+    }
+    await harness.service.startAuth(created.value.id)
+
+    // 回环端点收到内网 http：与 stderr 同一道门，必须拒。
+    await harness.postToReceiver('http://192.168.1.10/admin')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    assert.deepEqual(harness.opened, [], '白名单外的链接不许走回环这条路绕过')
+    assert.equal((await harness.service.status()).authFlow.phase, 'starting')
   } finally {
     await harness.cleanup()
   }
