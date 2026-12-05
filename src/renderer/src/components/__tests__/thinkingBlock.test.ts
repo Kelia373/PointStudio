@@ -40,11 +40,21 @@ test('expect-2：用户手动点过之后，本次流式期间不被自动状态
   assert.equal(setFalse, false, 'manual 不该被重置，否则又会被自动收起')
 })
 
-test('expect-2：展开区左侧 2px 导引竖线', () => {
-  assert.ok(src.includes('thinking__guide'), '展开区用导引容器')
-  const guide = css.slice(css.indexOf('.thinking__guide'))
-  assert.ok(guide.length > 0)
-  assert.match(guide.slice(0, 200), /border-left:\s*2px solid var\(--border\)/, '左侧 2px 语义竖线')
+test('expect-2：展开区复用仓库既有的 2px 导引竖线，不另造一套', () => {
+  // 仓库原本就有 .thinking__body（含 border-left 2px + --line-strong）。
+  // 这里守的是「没有重复定义第二份 .thinking* 样式」——重复会让后者覆盖前者，
+  // 把 --line-strong 静默降级成 --border。
+  const bodies = css.match(/^\.thinking__body \{/gm) ?? []
+  assert.equal(bodies.length, 1, '.thinking__body 只允许一处定义')
+
+  const body = css.slice(css.indexOf('.thinking__body {'))
+  assert.match(
+    body.slice(0, 220),
+    /border-left:\s*2px solid var\(--line-strong\)/,
+    '沿用原有导引竖线（--line-strong），不要降级成 --border'
+  )
+  // 组件直接渲染进 .thinking__body，不再套一层 .thinking__guide。
+  assert.equal(src.includes('thinking__guide'), false, '不该多包一层 guide 容器')
 })
 
 test('expect-2：展开区支持列表 / 行内码 / 粗体，且不拼 HTML 字符串', () => {
