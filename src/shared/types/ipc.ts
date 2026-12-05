@@ -268,6 +268,8 @@ export interface MessageDto {
   reasoning?: string
   /** 思考阶段耗时（毫秒）；缺省则不显示秒数。 */
   reasoningMs?: number
+  /** 这一轮真实发生的工具调用（按发生顺序）；没有工具的消息缺省。 */
+  toolCalls?: ToolCallTraceDto[]
   /** 这条回复由哪个 Agent / 模型产出：写入时定死，供历史归因，别用「当前」值回填。 */
   assistantId?: string
   providerId?: string
@@ -551,10 +553,41 @@ export interface AgentStepDetailDto {
   route?: RouteDecisionDto
 }
 
+/**
+ * 一次工具调用的可展示轨迹（纯 JSON）。
+ *
+ * 为什么不复用 AgentStepDetailDto：步骤是「计划里的一格」，工具调用是
+ * 「实际发生的一次执行」——同一格可能重试出多次调用，也可能一次都没有
+ * （skipped）。混在一起会让「进度」和「过程」互相污染。
+ *
+ * 三个字符串字段都**必须由主进程截断**：模型可以把整个文件塞进 input，
+ * 原样过 IPC 会让单条事件涨到几 MB，界面卡住、日志也没法读。
+ */
+export interface ToolCallTraceDto {
+  id: string
+  name: string
+  /** 调用对象摘要：文件路径 / 查询词等，便于一眼看出「动了什么」。 */
+  target?: string
+  status: 'running' | 'success' | 'failed'
+  durationMs?: number
+  input?: string
+  output?: string
+  error?: string
+}
+
 export type AgentEventDto =
   | { type: 'plan'; plan: PlanViewDto }
   | { type: 'step'; plan: PlanViewDto }
   | { type: 'replan'; failedStepId: string; errorCode: string }
+  /**
+   * 工具调用增量（纯 JSON，向后兼容：旧渲染层会忽略未知 type）。
+   *
+   * `tool-start` 发一条 running，`tool-done` 用**同一个 id** 收尾成
+   * success / failed。渲染层按 id 原地更新而不是追加——否则一次调用会在
+   * 界面上出现两遍。
+   */
+  | { type: 'tool-start'; toolCall: ToolCallTraceDto }
+  | { type: 'tool-done'; toolCall: ToolCallTraceDto }
   | {
       type: 'done'
       status: 'completed' | 'failed' | 'stopped'
@@ -562,6 +595,8 @@ export type AgentEventDto =
       reason?: string
       /** 最后一轮的每步详情（工具、耗时、错误码）。 */
       details?: AgentStepDetailDto[]
+      /** 本轮全部工具调用（按发生顺序），供落盘后回放。 */
+      toolCalls?: ToolCallTraceDto[]
     }
   | { type: 'error'; code: string }
 

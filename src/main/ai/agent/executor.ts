@@ -9,8 +9,9 @@
 // 2. **失败即停**（默认）：一步失败就停下来，后续步骤保持 pending。
 //    让用户看到"卡在哪，而不是继续制造半成品"。
 import type { ToolRegistry } from '../tools/registry.ts'
+import { deriveToolTarget, previewToolInput, sanitizeTrace } from '../tools/trace.ts'
 import { markStep, needsConfirmation, type Plan, type PlanStep } from './plan.ts'
-import type { AgentPermissionMode } from '../../../shared/types/ipc.ts'
+import type { AgentPermissionMode, ToolCallTraceDto } from '../../../shared/types/ipc.ts'
 
 export type ExecuteStatus = 'completed' | 'failed' | 'stopped'
 
@@ -44,6 +45,14 @@ export interface ExecuteOptions {
   onFailure?: 'stop' | 'continue'
   /** 每次状态推进后回调，供界面显示「走到哪一步」。 */
   onStepChange?: (plan: Plan) => void
+  /**
+   * 一次工具调用开始 / 结束时回调（纯 JSON 轨迹）。
+   *
+   * 两次回调共用同一个 `id`：渲染层据此原地更新那一行，而不是追加第二行。
+   * 由这里发出而不是在 ToolRegistry 里发——注册表是被到处复用的底层，
+   * 不该知道「界面上怎么展示」。
+   */
+  onToolCall?: (event: { phase: 'start' | 'done'; trace: ToolCallTraceDto }) => void
   /**
    * 当前会话是否绑定了有效工作区。
    * 缺省 `true`：兼容既有调用方与单测，不引入行为变化。
@@ -99,6 +108,17 @@ export async function executePlan(plan: Plan, options: ExecuteOptions): Promise<
     current = markStep(current, planned.id, 'running')
     options.onStepChange?.(current)
 
+    // 轨迹 id 用「步骤 id + 第几次尝试」，重跑同一计划时不会串上上一次的记录。
+    const traceId = `${planned.id}:${stepResults.length}`
+    const startTrace: ToolCallTraceDto = sanitizeTrace({
+      id: traceId,
+      name: planned.tool,
+      status: 'running',
+      ...(deriveToolTarget(planned.input) ? { target: deriveToolTarget(planned.input)! } : {}),
+      ...(previewToolInput(planned.input) ? { input: previewToolInput(planned.input)! } : {})
+    })
+    options.onToolCall?.({ phase: 'start', trace: startTrace })
+
     const startedAt = Date.now()
     const result = await options.tools.run(planned.tool, planned.input)
     const durationMs = Date.now() - startedAt
@@ -106,6 +126,15 @@ export async function executePlan(plan: Plan, options: ExecuteOptions): Promise<
     if (result.ok) {
       current = markStep(current, planned.id, 'success')
       options.onStepChange?.(current)
+      options.onToolCall?.({
+        phase: 'done',
+        trace: sanitizeTrace({
+          ...startTrace,
+          status: 'success',
+          durationMs,
+          ...(result.value === undefined ? {} : { output: previewToolInput(result.value) ?? undefined })
+        })
+      })
       stepResults.push({
         id: planned.id,
         status: 'success',
@@ -117,6 +146,15 @@ export async function executePlan(plan: Plan, options: ExecuteOptions): Promise<
 
     current = markStep(current, planned.id, 'failed')
     options.onStepChange?.(current)
+    options.onToolCall?.({
+      phase: 'done',
+      trace: sanitizeTrace({
+        ...startTrace,
+        status: 'failed',
+        durationMs,
+        error: result.code
+      })
+    })
     stepResults.push({
       id: planned.id,
       status: 'failed',

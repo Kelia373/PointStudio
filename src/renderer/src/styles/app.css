@@ -9396,3 +9396,169 @@ select:focus {
   color: var(--text);
   font-weight: 600;
 }
+
+/* ---------------------------------------------------------------- 工具调用过程
+
+   挂在计划面板旁边。单行折叠形态要能「扫一眼看出跑了什么」，
+   所以工具名与 target 用正文色、耗时与状态用弱色，展开区才是细节。
+
+   运行中只给一个脉冲点，不给整行底纹：多次调用同时跑时，
+   整行闪烁会让整个面板一直在动。 */
+.plan-tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border);
+}
+
+.plan-tools__title {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.toolcalls {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.toolcall {
+  border-radius: var(--rad-ctl);
+}
+
+.toolcall__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  width: 100%;
+  height: 24px;
+  padding: 0 var(--sp-1);
+  border-radius: var(--rad-ctl);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  text-align: left;
+}
+
+.toolcall__head:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.toolcall__caret {
+  flex: none;
+  opacity: 0.6;
+  transition: transform var(--dur-toggle) var(--ease-out);
+}
+
+.toolcall__caret.is-open {
+  transform: rotate(180deg);
+}
+
+.toolcall__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--rad-xs);
+  background: var(--surface-3);
+  color: var(--text-3);
+}
+
+.toolcall__name {
+  flex: none;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--text);
+}
+
+/* target 可被压缩：它是唯一可能很长的部分。 */
+.toolcall__target {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolcall__duration {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.toolcall__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.toolcall__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--rad-pill);
+  background: var(--text-faint);
+}
+
+.toolcall__dot--running {
+  background: var(--accent);
+  animation: side-status-pulse var(--dur-pulse) var(--ease-inout) infinite;
+}
+
+.toolcall__dot--success {
+  background: var(--green);
+}
+
+.toolcall__dot--failed {
+  background: var(--red);
+}
+
+.toolcall__body {
+  padding: var(--sp-1) 0 var(--sp-2) var(--sp-3);
+}
+
+/* 展开区：左侧 2px 导引竖线，与思考块的视觉语言保持一致。 */
+.toolcall__guide {
+  padding-left: var(--sp-3);
+  border-left: 2px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.toolcall__block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.toolcall__label {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.toolcall__pre {
+  margin: 0;
+  padding: var(--sp-2);
+  border-radius: var(--rad-xs);
+  background: var(--code-bg);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 240px;
+  overflow: auto;
+}

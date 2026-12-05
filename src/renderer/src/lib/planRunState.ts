@@ -2,7 +2,12 @@
 //
 // 此前这段判断埋在组件的事件回调里（三层嵌套条件），没有 jsdom 就测不了。
 // 抽成纯函数后：事件 → 新状态，组件只负责把结果交给 React。
-import type { AgentEventDto, AgentStepDetailDto, PlanViewDto } from '../../../shared/types/ipc.ts'
+import type {
+  AgentEventDto,
+  AgentStepDetailDto,
+  PlanViewDto,
+  ToolCallTraceDto
+} from '../../../shared/types/ipc.ts'
 
 export type PlanRunStatus = 'idle' | 'running' | 'completed' | 'failed' | 'stopped'
 
@@ -13,6 +18,8 @@ export interface PlanRunState {
   /** done 事件的原因码（如 E_WORKSPACE_REQUIRED / E_STEP_NEEDS_CONFIRMATION）。 */
   reason?: string
   details?: AgentStepDetailDto[]
+  /** 本轮工具调用轨迹（按发生顺序）；没有工具的计划缺省。 */
+  toolCalls?: ToolCallTraceDto[]
   /**
    * 发起这次计划的会话 id。
    * 计划是全局唯一的一条，但灯必须亮在「真正发起它」的 Agent 上，
@@ -40,13 +47,18 @@ export function reduceAgentEvent(
     case 'plan':
     case 'step':
       return { ...current, plan: event.plan, status: 'running' }
+    case 'tool-start':
+    case 'tool-done':
+      return { ...current, toolCalls: upsertToolCall(current.toolCalls, event.toolCall) }
     case 'done':
       return {
         ...current,
         plan: event.plan,
         status: event.status,
         ...(event.reason ? { reason: event.reason } : {}),
-        details: event.details
+        details: event.details,
+        // done 带的是全量（权威）；已经有增量时不覆盖，避免迟到的增量被旧快照盖掉。
+        toolCalls: event.toolCalls ?? current.toolCalls
       }
     case 'error':
       return { ...current, status: 'failed' }
@@ -55,4 +67,24 @@ export function reduceAgentEvent(
     default:
       return current
   }
+}
+
+/**
+ * 按 id 原地更新轨迹。
+ *
+ * 为什么不是 append：一次调用会先后发 start / done 两条事件，追加会让界面上
+ * 出现「运行中」和「成功」两行同一件事。找不到就新增（start 是第一次见）。
+ */
+export function upsertToolCall(
+  list: ToolCallTraceDto[] | undefined,
+  trace: ToolCallTraceDto
+): ToolCallTraceDto[] {
+  const current = list ?? []
+  const index = current.findIndex((item) => item.id === trace.id)
+  if (index === -1) {
+    return [...current, trace]
+  }
+  const next = [...current]
+  next[index] = trace
+  return next
 }
