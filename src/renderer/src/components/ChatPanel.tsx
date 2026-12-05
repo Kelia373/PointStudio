@@ -108,6 +108,7 @@ import SecondaryPane from './SecondaryPane'
 import SettingsPage from './SettingsPage'
 import MessageBubble from './MessageBubble'
 import PlanPanel from './PlanPanel'
+import ToolCallList from './ToolCallList'
 import SettingsPanel from './SettingsPanel'
 import Sidebar from './Sidebar'
 import WorkspacePanel from './WorkspacePanel'
@@ -2470,6 +2471,15 @@ export default function ChatPanel() {
                   还没有运行中的计划。发出一个 /plan 目标，步骤会在这里逐条出现。
                 </p>
               )}
+
+              {/* 工具调用过程挂在计划旁边：它描述的是「计划执行时实际做了什么」，
+                  与步骤进度是两件事（一步可能重试出多次调用）。 */}
+              {planRun?.toolCalls && planRun.toolCalls.length > 0 ? (
+                <section className="plan-tools" aria-label="工具调用过程">
+                  <span className="plan-tools__title">工具调用</span>
+                  <ToolCallList calls={planRun.toolCalls} />
+                </section>
+              ) : null}
             </>
           ),
           agentContent: (

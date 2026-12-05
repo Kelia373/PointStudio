@@ -6,6 +6,7 @@ import { executePlan } from '../executor.ts'
 import { createPlan, type Plan, type PlanDraft } from '../plan.ts'
 import { ToolRegistry } from '../../tools/registry.ts'
 import type { ToolDefinition } from '../../tools/types.ts'
+import type { ToolCallTraceDto } from '../../../../shared/types/ipc.ts'
 
 const NOW = '2026-01-01T00:00:00.000Z'
 
@@ -320,5 +321,73 @@ test('不传 hasWorkspace 时保持旧行为（默认有工作区）', async () 
     plan({ steps: [{ action: '读文件', tool: 'read_text_file', expect: '读到', risk: 'low' }] }),
     { tools }
   )
+  assert.equal(result.status, 'completed')
+})
+
+// ---------------------------------------------------------------- 工具调用轨迹
+
+test('工具轨迹：每次调用发 start + done，且共用同一个 id', async () => {
+  const events: Array<{ phase: 'start' | 'done'; trace: ToolCallTraceDto }> = []
+  const tools = registry([
+    {
+      name: 'echo',
+      async handler(input) {
+        return { ok: true, value: { seen: input } }
+      }
+    }
+  ])
+
+  const p = plan({ steps: [{ action: '读文件', tool: 'echo', expect: 'ok', risk: 'low' }] })
+  const result = await executePlan(p, {
+    tools,
+    onToolCall: (event) => events.push(event)
+  })
+
+  assert.equal(result.status, 'completed')
+  assert.equal(events.length, 2, '一次调用应当只有 start + done 两条')
+  assert.equal(events[0].phase, 'start')
+  assert.equal(events[1].phase, 'done')
+  assert.equal(events[0].trace.id, events[1].trace.id, '两条必须共用同一个 id，界面才能原地更新')
+  assert.equal(events[0].trace.status, 'running')
+  assert.equal(events[1].trace.status, 'success')
+  assert.equal(typeof events[1].trace.durationMs, 'number')
+})
+
+test('工具轨迹：失败时 done 带 failed 与错误码', async () => {
+  const events: Array<{ phase: 'start' | 'done'; trace: ToolCallTraceDto }> = []
+  const tools = registry([
+    {
+      name: 'boom',
+      async handler() {
+        throw new Error('kaboom')
+      }
+    }
+  ])
+
+  const p = plan({ steps: [{ action: '会失败', tool: 'boom', expect: 'x', risk: 'low' }] })
+  await executePlan(p, { tools, onToolCall: (event) => events.push(event) })
+
+  const done = events.find((item) => item.phase === 'done')!
+  assert.equal(done.trace.status, 'failed')
+  assert.equal(done.trace.error, 'E_TOOL_FAILED')
+})
+
+test('工具轨迹：target 取入参里的路径，input 是截断过的 JSON 预览', async () => {
+  const events: Array<{ phase: 'start' | 'done'; trace: ToolCallTraceDto }> = []
+  const tools = registry([{ name: 'read', async handler() { return { ok: true, value: 'x' } } }])
+
+  const p = plan({
+    steps: [{ action: '读', tool: 'read', input: { path: 'src/a.ts' }, expect: 'x', risk: 'low' }]
+  })
+  await executePlan(p, { tools, onToolCall: (event) => events.push(event) })
+
+  const start = events[0].trace
+  assert.equal(start.target, 'src/a.ts')
+  assert.match(start.input!, /src\/a\.ts/)
+})
+
+test('工具轨迹：没有 onToolCall 时行为完全不变（向后兼容）', async () => {
+  const tools = registry([{ name: 'echo', async handler() { return { ok: true, value: 'ok' } } }])
+  const result = await executePlan(plan(), { tools })
   assert.equal(result.status, 'completed')
 })

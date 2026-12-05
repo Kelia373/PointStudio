@@ -9,8 +9,9 @@
 // 2. **失败即停**（默认）：一步失败就停下来，后续步骤保持 pending。
 //    让用户看到"卡在哪，而不是继续制造半成品"。
 import type { ToolRegistry } from '../tools/registry.ts'
+import { deriveToolTarget, previewToolInput, sanitizeTrace } from '../tools/trace.ts'
 import { markStep, needsConfirmation, type Plan, type PlanStep } from './plan.ts'
-import type { AgentPermissionMode } from '../../../shared/types/ipc.ts'
+import type { AgentPermissionMode, ToolCallTraceDto } from '../../../shared/types/ipc.ts'
 
 export type ExecuteStatus = 'completed' | 'failed' | 'stopped'
 
@@ -44,6 +45,22 @@ export interface ExecuteOptions {
   onFailure?: 'stop' | 'continue'
   /** 每次状态推进后回调，供界面显示「走到哪一步」。 */
   onStepChange?: (plan: Plan) => void
+  /**
+   * 一次工具调用开始 / 结束时回调（纯 JSON 轨迹）。
+   *
+   * 两次回调共用同一个 `id`：渲染层据此原地更新那一行，而不是追加第二行。
+   * 由这里发出而不是在 ToolRegistry 里发——注册表是被到处复用的底层，
+   * 不该知道「界面上怎么展示」。
+   */
+  onToolCall?: (event: { phase: 'start' | 'done'; trace: ToolCallTraceDto }) => void
+  /**
+   * 轨迹 id 的前缀，用于区分「同一轮目标里的第几次计划」。
+   *
+   * runGoal 失败重规划时会对新计划再调一次 executePlan；新计划的步骤 id
+   * 又是从 1 重新递增的。前缀（例如 `r2-`）保证两轮的轨迹 id 不会撞，
+   * 否则渲染层按 id 原地更新会把上一轮的记录覆盖掉。
+   */
+  traceIdPrefix?: string
   /**
    * 当前会话是否绑定了有效工作区。
    * 缺省 `true`：兼容既有调用方与单测，不引入行为变化。
@@ -88,6 +105,20 @@ export async function executePlan(plan: Plan, options: ExecuteOptions): Promise<
   const stepResults: StepOutcome[] = []
   const failureMode = options.onFailure ?? 'stop'
 
+  /**
+   * 轨迹 id 的唯一来源。
+   *
+   * 不能只拼「步骤 id + 本数组长度」：重规划后 `stepResults` 是新数组，
+   * 而 `createPlan` 的步骤 id 又是从 1 递增的——第二轮会再次算出 `1:0`，
+   * 与第一轮撞车，ipc 层按 id 覆盖，用户看到的是「少了一次工具调用」。
+   *
+   * 所以这里用「调用方给的轮次前缀 + 本实例内自增序号」：
+   * 同一份 executor 实例内序号单调递增，天然不重复；轮次前缀保证跨 plan
+   * 重跑（runGoal 的 replan）也不撞。
+   */
+  const tracePrefix = options.traceIdPrefix ?? ''
+  let traceSeq = 0
+
   for (const planned of plan.steps) {
     if (planned.tool === null) {
       current = markStep(current, planned.id, 'skipped')
@@ -99,6 +130,18 @@ export async function executePlan(plan: Plan, options: ExecuteOptions): Promise<
     current = markStep(current, planned.id, 'running')
     options.onStepChange?.(current)
 
+    // 轨迹 id：轮次前缀 + 本实例内单调递增序号 + 步骤 id（便于排查是哪一步）。
+    traceSeq += 1
+    const traceId = `${tracePrefix}${traceSeq}:${planned.id}`
+    const startTrace: ToolCallTraceDto = sanitizeTrace({
+      id: traceId,
+      name: planned.tool,
+      status: 'running',
+      ...(deriveToolTarget(planned.input) ? { target: deriveToolTarget(planned.input)! } : {}),
+      ...(previewToolInput(planned.input) ? { input: previewToolInput(planned.input)! } : {})
+    })
+    options.onToolCall?.({ phase: 'start', trace: startTrace })
+
     const startedAt = Date.now()
     const result = await options.tools.run(planned.tool, planned.input)
     const durationMs = Date.now() - startedAt
@@ -106,6 +149,15 @@ export async function executePlan(plan: Plan, options: ExecuteOptions): Promise<
     if (result.ok) {
       current = markStep(current, planned.id, 'success')
       options.onStepChange?.(current)
+      options.onToolCall?.({
+        phase: 'done',
+        trace: sanitizeTrace({
+          ...startTrace,
+          status: 'success',
+          durationMs,
+          ...(result.value === undefined ? {} : { output: previewToolInput(result.value) ?? undefined })
+        })
+      })
       stepResults.push({
         id: planned.id,
         status: 'success',
@@ -117,6 +169,15 @@ export async function executePlan(plan: Plan, options: ExecuteOptions): Promise<
 
     current = markStep(current, planned.id, 'failed')
     options.onStepChange?.(current)
+    options.onToolCall?.({
+      phase: 'done',
+      trace: sanitizeTrace({
+        ...startTrace,
+        status: 'failed',
+        durationMs,
+        error: result.code
+      })
+    })
     stepResults.push({
       id: planned.id,
       status: 'failed',

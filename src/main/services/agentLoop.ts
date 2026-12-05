@@ -24,7 +24,17 @@ export interface RunGoalDeps {
   generate: (goal: string) => Promise<GeneratePlanResult>
   execute: (
     plan: Plan,
-    options: { confirmedStepIds?: string[]; onStepChange?: (plan: Plan) => void }
+    options: {
+      confirmedStepIds?: string[]
+      onStepChange?: (plan: Plan) => void
+      /**
+       * 第几轮计划（从 1 开始）。重规划后递增。
+       *
+       * 调用方拿它做工具轨迹 id 的前缀：新计划的步骤 id 会从 1 重新递增，
+       * 不区分轮次的话两轮轨迹会撞 id，渲染层按 id 更新时把上一轮覆盖掉。
+       */
+      round?: number
+    }
   ) => Promise<ExecuteResult>
   replan: (request: ReplanRequest) => Promise<GeneratePlanResult>
   /** 失败后最多重规划几次，默认 1。 */
@@ -67,9 +77,11 @@ export async function runGoal(goal: string, deps: RunGoalDeps): Promise<RunGoalR
   let replansUsed = 0
 
   for (;;) {
+    // 轮次从 1 开始；重规划后会走到下一轮，用于区分两次计划里同名的步骤 id。
     const result = await deps.execute(plan, {
       confirmedStepIds: deps.confirmedStepIds,
-      onStepChange: deps.onStepChange
+      onStepChange: deps.onStepChange,
+      round: history.length + 1
     })
     history.push({ plan, result })
 

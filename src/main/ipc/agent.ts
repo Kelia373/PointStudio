@@ -10,7 +10,8 @@ import {
   type AgentEventDto,
   type AgentPermissionMode,
   type IpcResult,
-  type PlanViewDto
+  type PlanViewDto,
+  type ToolCallTraceDto
 } from '../../shared/types/ipc.ts'
 import { executePlan } from '../ai/agent/executor.ts'
 import type { Plan } from '../ai/agent/plan.ts'
@@ -68,7 +69,6 @@ function buildWorkspaceTools(
 function toDto(plan: Plan, mode: AgentPermissionMode): PlanViewDto {
   return toPlanView(plan, mode)
 }
-
 export function registerAgentIpc(options: AgentIpcOptions): void {
   ipcMain.handle(
     AGENT_CHANNELS.run,
@@ -100,6 +100,25 @@ export function registerAgentIpc(options: AgentIpcOptions): void {
 
       // 后台跑，立刻返回——过程靠事件推。
       void (async () => {
+        // 本轮全部工具调用：runtime 累积、done 时一并交给渲染层落盘回放。
+        const toolCalls: ToolCallTraceDto[] = []
+        const recordToolCall = (event: {
+          phase: 'start' | 'done'
+          trace: ToolCallTraceDto
+        }): void => {
+          const existing = toolCalls.findIndex((item) => item.id === event.trace.id)
+          if (existing === -1) {
+            toolCalls.push(event.trace)
+          } else {
+            toolCalls[existing] = event.trace
+          }
+          emit(
+            event.phase === 'start'
+              ? { type: 'tool-start', toolCall: event.trace }
+              : { type: 'tool-done', toolCall: event.trace }
+          )
+        }
+
         try {
           const result = await runGoal(goal, {
             generate: (target) =>
@@ -110,6 +129,9 @@ export function registerAgentIpc(options: AgentIpcOptions): void {
                 hasWorkspace: mount !== null,
                 confirmedStepIds: execOptions.confirmedStepIds,
                 permissionMode: mode,
+                onToolCall: recordToolCall,
+                // 重规划后新计划的步骤 id 会从 1 重新递增，加轮次前缀避免轨迹撞 id。
+                ...(execOptions.round === undefined ? {} : { traceIdPrefix: `r${execOptions.round}-` }),
                 onStepChange: (current) => emit({ type: 'step', plan: toDto(current, mode) })
               }),
             replan: (request_) =>
@@ -130,7 +152,8 @@ export function registerAgentIpc(options: AgentIpcOptions): void {
             status: result.status,
             plan: toDto(result.plan, mode),
             ...(result.reason ? { reason: result.reason } : {}),
-            details: result.history.at(-1)?.result.stepResults ?? []
+            details: result.history.at(-1)?.result.stepResults ?? [],
+            ...(toolCalls.length > 0 ? { toolCalls: [...toolCalls] } : {})
           })
         } catch (error) {
           console.error('[agent] 目标推进失败', error)
