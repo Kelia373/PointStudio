@@ -82,9 +82,12 @@ test('样式：语义胶囊三色齐全，且空闲不显示胶囊', () => {
 })
 
 test('样式：全部走语义 token，零裸色值 / 零裸毫秒 / 零裸 px 字号', () => {
+  // 只扫本单新增的样式块：从 .side__bench 到下一段「工具调用过程」注释为止。
+  // （块在文件里的位置会随合并调整，所以按块边界切，不切到文件结尾。）
   const start = css.indexOf('.side__bench {')
   assert.ok(start > 0)
-  const block = css.slice(start)
+  const next = css.indexOf('/* ---------------------------------------------------------------- 工具调用过程', start)
+  const block = css.slice(start, next === -1 ? undefined : next)
   assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b/, '出现裸色值')
   assert.doesNotMatch(block, /\brgba?\(/, '出现裸 rgba')
   assert.doesNotMatch(block, /:\s*\d+ms\b/, '出现裸毫秒')

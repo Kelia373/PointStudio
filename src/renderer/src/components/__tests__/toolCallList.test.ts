@@ -85,9 +85,13 @@ test('ChatPanel 把工具调用挂在计划旁边，且不塞进消息气泡', (
 })
 
 test('样式：零裸色值 / 零裸毫秒 / 零裸 px 字号', () => {
+  // 只扫本单新增的工具调用块：从 .plan-tools 到下一个顶层注释块为止。
+  // 它是本单新增内容的最后一段；再往后是仓库既有样式，不属于本次改动。
   const start = css.indexOf('.plan-tools {')
   assert.ok(start > 0, '缺少工具调用样式块')
-  const block = css.slice(start)
+  const next = css.indexOf('/*', start + 1)
+  const block = css.slice(start, next === -1 ? undefined : next)
+  assert.ok(block.length > 0)
   assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b/, '出现裸色值')
   assert.doesNotMatch(block, /\brgba?\(/, '出现裸 rgba')
   assert.doesNotMatch(block, /:\s*\d+ms\b/, '出现裸毫秒')
