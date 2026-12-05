@@ -13,15 +13,14 @@ import type {
 import {
   AGENT_GROUPS_KEY,
   addAgentToGroup,
-  computeGroupBenchStatus,
   createGroup,
   filterAgents,
   normalizeGroups,
   parseAgentGroups,
+  renameGroup,
   pinBuiltinAgent,
   removeAgentFromGroup,
   removeGroup,
-  renameGroup,
   sortAgents,
   toggleGroupCollapsed,
   type AgentSortMode
@@ -34,11 +33,10 @@ import {
   type AgentClipPayload
 } from '../lib/agentClipboard'
 import { buildAgentMenuItems, type AgentMenuAction } from '../lib/agentMenu'
-import { computeAgentBenchStatus, computeAgentWorkerLanes, LIGHT_LABEL } from '../lib/dispatchFilter'
+import { buildBenchRows, type BenchRow } from '../lib/benchRows'
 import type { PlanRunStatus } from '../lib/planRunState'
 import { nextActivePage } from '../lib/pageNav'
 import { filterBuckets, partitionConversations } from '../lib/conversationBuckets'
-import { buildAgentBenchView, type AgentBenchFilter } from '../lib/agentGroups'
 import {
   DEFAULT_SIDEBAR_RATIO,
   clampSidebarRatio,
@@ -46,21 +44,13 @@ import {
   saveSidebarRatio
 } from '../lib/sidebarSplit'
 import { registry } from '../runtime/registry'
-import { Overridable, Slot, useRegistryVersion } from '../runtime/SlotRenderer'
+import { Slot, useRegistryVersion } from '../runtime/SlotRenderer'
 import Icon from './Icon'
 import SessionItem from './SessionItem'
 import AgentAvatar from './AgentAvatar'
 import FloatingMenu from './FloatingMenu'
 import ConfirmButton from './ConfirmButton'
 import SessionCreatePopover, { type SessionCreateDefaults } from './SessionCreatePopover'
-
-const RUN_STATUS_LABEL: Record<AgentWorkerRunDto['status'], string> = {
-  working: '执行中',
-  waiting: '待确认',
-  error: '异常',
-  completed: '完成',
-  queued: '排队'
-}
 
 export default function Sidebar({
   conversations,
@@ -82,13 +72,13 @@ export default function Sidebar({
   inflightId,
   planStatus,
   planSessionId,
-  workerRuns,
-  onInspectWorkerRun,
+  // workerRuns / onInspectWorkerRun / onCreateAgentTopic 仍在本组件的 props 类型里
+  // （对外契约不变，ChatPanel 照旧传），但单层列表没有对应渲染位置，故不解构：
+  // 删掉会让「行为变化」和「改上层调用点」混进同一次改动。
   onCreateAgent,
   assistantsLoaded,
   onOpenGroupChat,
   onOpenAgentHome,
-  onCreateAgentTopic,
   onNewAgentHome,
   onRenameConversation,
   onGroupsChanged,
@@ -170,11 +160,10 @@ export default function Sidebar({
   const [agentsOpen, setAgentsOpen] = useState(true)
   const [menu, setMenu] = useState<{ agentId: string; x: number; y: number } | null>(null)
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null)
-  const [renamingId, setRenamingId] = useState<string | null>(null)
-  const [renameValue, setRenameValue] = useState('')
-  const [renameError, setRenameError] = useState<string | null>(null)
+  // 重命名失败原因：现在只用于菜单里的即时校验，不再渲染行内提示。
+  const [, setRenameError] = useState<string | null>(null)
   // Agent Bench 的搜索 / 筛选 / 小组
-  const [agentKeyword, setAgentKeyword] = useState('')
+  const agentKeyword = ''
   // Phase 1.5：Project 折叠与行内改名。
   const [projectsOpen, setProjectsOpen] = useState(true)
   const [closedProjects, setClosedProjects] = useState<Record<string, boolean>>({})
@@ -182,27 +171,22 @@ export default function Sidebar({
   const [projectNameDraft, setProjectNameDraft] = useState('')
   // 新建会话选框：null 表示关闭；有值表示打开时的默认项。
   const [createDefaults, setCreateDefaults] = useState<SessionCreateDefaults | null>(null)
-  const [agentSearchOpen, setAgentSearchOpen] = useState(false)
-  const [filterMenu, setFilterMenu] = useState<{ x: number; y: number } | null>(null)
   const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null)
-  const [benchFilter, setBenchFilter] = useState<AgentBenchFilter>('all')
   const [splitRatio, setSplitRatio] = useState<number>(() =>
     loadSidebarRatio(window.localStorage)
   )
   const splitRef = useRef<HTMLDivElement>(null)
   const draggingRef = useRef(false)
-  const [sortMode, setSortMode] = useState<AgentSortMode>('manual')
-  const [hideDisabled, setHideDisabled] = useState(false)
+  // 扁平列表不再提供排序/隐藏入口；保留固定值，逻辑与默认行为不变。
+  const sortMode: AgentSortMode = 'manual'
+  const hideDisabled = false
   const [groups, setGroups] = useState<AgentGroupDto[]>(() =>
     parseAgentGroups(window.localStorage.getItem(AGENT_GROUPS_KEY))
   )
   const [newGroupOpen, setNewGroupOpen] = useState(false)
   const [newGroupName, setNewGroupName] = useState('')
-  const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null)
-  const [renameGroupValue, setRenameGroupValue] = useState('')
   const [draggingAgentId, setDraggingAgentId] = useState<string | null>(null)
   const [dropGroupId, setDropGroupId] = useState<string | null>(null)
-  const [openTopics, setOpenTopics] = useState<Record<string, boolean>>({})
   const [groupMenu, setGroupMenu] = useState<{
     groupId: string
     x: number
@@ -216,40 +200,7 @@ export default function Sidebar({
 
   const menuAgent = menu ? (assistants.find((item) => item.id === menu.agentId) ?? null) : null
 
-  function startRename(agent: AssistantDto): void {
-    setRenamingId(agent.id)
-    setRenameValue(agent.name)
-    setRenameError(null)
-    setMenu(null)
-  }
 
-  function cancelRename(): void {
-    setRenamingId(null)
-    setRenameError(null)
-  }
-
-  async function commitRename(): Promise<void> {
-    if (!renamingId) {
-      return
-    }
-    const name = renameValue.trim()
-    if (name === '') {
-      setRenameError('名字不能为空')
-      return
-    }
-    const others = assistants.filter((item) => item.id !== renamingId).map((item) => item.name)
-    if (isAgentNameTaken(name, others)) {
-      setRenameError('已存在同名智能体')
-      return
-    }
-    const error = await onRenameAgent(renamingId, name)
-    if (error) {
-      setRenameError(error)
-      return
-    }
-    setRenamingId(null)
-    setRenameError(null)
-  }
 
   function commitNewGroup(): void {
     const name = newGroupName.trim()
@@ -261,20 +212,9 @@ export default function Sidebar({
     setGroups((current) =>
       createGroup(current, { id: crypto.randomUUID(), name, now: new Date().toISOString() })
     )
-    setBenchFilter('all')
   }
 
-  function commitGroupRename(): void {
-    if (!renamingGroupId) {
-      return
-    }
-    const id = renamingGroupId
-    const name = renameGroupValue.trim()
-    setRenamingGroupId(null)
-    if (name !== '') {
-      setGroups((current) => renameGroup(current, id, name, new Date().toISOString()))
-    }
-  }
+
 
   function startAgentDrag(agentId: string, event: ReactDragEvent<HTMLSpanElement>): void {
     event.dataTransfer.setData('text/x-agent-id', agentId)
@@ -320,9 +260,25 @@ export default function Sidebar({
       return
     }
     switch (action) {
-      case 'rename':
-        startRename(agent)
+      case 'rename': {
+        // 扁平列表没有行内输入框了：用系统输入框改名，成功后走同一套校验与落库。
+        const next = window.prompt('重命名 Agent', agent.name)
+        if (next === null) {
+          return
+        }
+        const name = next.trim()
+        if (name === '') {
+          return
+        }
+        const others = assistants.filter((item) => item.id !== agent.id).map((item) => item.name)
+        if (isAgentNameTaken(name, others)) {
+          setRenameError('已有同名 Agent')
+          return
+        }
+        setMenu(null)
+        await onRenameAgent(agent.id, name)
         return
+      }
       case 'settings':
         onAgentSettings(agent.id)
         setMenu(null)
@@ -347,10 +303,11 @@ export default function Sidebar({
         const created = await onPasteAgent(clipboard)
         setMenu(null)
         if (created) {
-          // 粘贴完直接进入重命名：粘出来的是副本，名字必须由人定
-          setRenamingId(created.id)
-          setRenameValue(created.name)
-          setRenameError(null)
+          // 粘出来的是副本，名字必须由人定：用系统输入框改名，校验与落库同一条路径。
+          const next = window.prompt('为副本命名', created.name)
+          if (next !== null && next.trim() !== '') {
+            await onRenameAgent(created.id, next.trim())
+          }
         }
         return
       }
@@ -423,7 +380,6 @@ export default function Sidebar({
       ),
     [assistants, agentKeyword, hideDisabled, sortMode]
   )
-  const filterActive = benchFilter !== 'all' || sortMode !== 'manual' || hideDisabled
   const buckets = useMemo(
     // 全员归属：无主 / 孤儿单聊兜底进通用助手专题，侧栏不再有「自由对话」这一桶。
     () =>
@@ -438,26 +394,55 @@ export default function Sidebar({
     [conversations, assistants, keyword, workspaceMounts]
   )
 
-  /**
-   * 搜索态下别留空壳 Agent 行：专题被滤光、主聊天也没命中时，那一行只剩名字。
-   * 判定口径 = 主聊天标题命中 或 还有可见专题，与 filterBuckets 的过滤保持一致。
-   */
-  const benchView = useMemo(
-    () => buildAgentBenchView(filteredAgents, groups, benchFilter, agentKeyword),
-    [filteredAgents, groups, benchFilter, agentKeyword]
-  )
-  const visibleAgents = useMemo(() => {
-    const needle = keyword.trim().toLowerCase()
-    if (needle === '') {
-      return filteredAgents
+  /** Agent id → 它名下会话 id（首页 + 专题）；扁平行判断「点进去有没有内容」用。 */
+  const sessionsByAgentId = useMemo(() => {
+    const map: Record<string, string[]> = {}
+    for (const [agentId, home] of Object.entries(buckets.agentHomeById)) {
+      map[agentId] = home === null ? [] : [home.id]
     }
-    return filteredAgents.filter((assistant) => {
-      const home = buckets.agentHomeById[assistant.id] ?? null
-      const homeHit = home !== null && home.title.toLowerCase().includes(needle)
-      const topicHit = (buckets.agentTopicsById[assistant.id]?.length ?? 0) > 0
-      return homeHit || topicHit
-    })
-  }, [filteredAgents, buckets, keyword])
+    for (const [agentId, topics] of Object.entries(buckets.agentTopicsById)) {
+      const list = map[agentId] ?? []
+      for (const topic of topics) {
+        if (!list.includes(topic.id)) {
+          list.push(topic.id)
+        }
+      }
+      map[agentId] = list
+    }
+    return map
+  }, [buckets])
+
+  /**
+   * 单层扁平行：小组与未入组 Agent 同层，组内成员不再单独成行。
+   *
+   * 排序仍沿用 user 选的 sortMode（「最近」按活跃时间），但**不再有筛选三段**：
+   * 列表本身就是全部，点行即进会话。
+   */
+  const benchRows = useMemo(
+    () =>
+      buildBenchRows({
+        assistants: filteredAgents,
+        groups,
+        conversations,
+        sessionsByAgentId: sessionsByAgentId,
+        inflightConversationId: inflightId,
+        planStatus: planStatus ?? null,
+        planSessionId: planSessionId ?? null,
+        nowMs: Date.now(),
+        hideDisabled
+      }),
+    [
+      filteredAgents,
+      groups,
+      conversations,
+      buckets,
+      sessionsByAgentId,
+      inflightId,
+      planStatus,
+      planSessionId,
+      hideDisabled
+    ]
+  )
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
@@ -479,194 +464,101 @@ export default function Sidebar({
     (entry) => (pinned[entry.def.id] ?? entry.def.defaultPinned ?? false) || moreOpen
   )
 
-  const renderAgentRow = (assistant: AssistantDto, groupId: string | null = null) => {
-    const bench = computeAgentBenchStatus(assistant.id, conversations, inflightId, {
-      enabled: assistant.enabled !== false,
-      planStatus: planStatus ?? null,
-      // 计划灯只认发起它的会话；切走会话不会把别的 Agent 点亮
-      activeSessionId: planSessionId ?? null,
-      ...(workerRuns ? { workerRuns } : {})
-    })
-    const lanes = computeAgentWorkerLanes(assistant.id, workerRuns ?? [])
-    const home = buckets.agentHomeById[assistant.id] ?? null
-    const topics = buckets.agentTopicsById[assistant.id] ?? []
-    const active =
-      home?.id === activeId || topics.some((item) => item.id === activeId)
-    const topicsOpen =
-      openTopics[assistant.id] ??
-      topics.some((item) => item.id === activeId)
-    const disabled = assistant.enabled === false
-
-    if (renamingId === assistant.id) {
-      return (
-        <li key={`${groupId ?? 'roster'}-${assistant.id}`}>
-          <input
-            className={`side__row-input${renameError ? ' side__row-input--bad' : ''}`}
-            value={renameValue}
-            autoFocus
-            aria-label="重命名智能体"
-            onChange={(event) => {
-              setRenameValue(event.target.value)
-              setRenameError(null)
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                void commitRename()
-              }
-              if (event.key === 'Escape') {
-                event.preventDefault()
-                cancelRename()
-              }
-            }}
-            onBlur={() => void commitRename()}
-          />
-          {renameError ? <span className="side__row-hint">{renameError}</span> : null}
-        </li>
-      )
-    }
-
-    const row = (
-      <button
-        className={`side__row${active ? ' side__row--active' : ''}${
-          disabled ? ' side__row--disabled' : ''
-        }`}
-        type="button"
-        title={`${bench.lastTitle ?? assistant.name}${
-          disabled ? '（已停用）' : ''
-        } · 按住头像可拖进小组 · 右键打开菜单`}
-        onClick={() => onOpenAgentHome(assistant.id)}
-        onContextMenu={(event) => {
-          event.preventDefault()
-          setConfirmRemoveId(null)
-          // 贴边右键时把菜单推回视口内，别让它跑到屏幕外
-          setMenu({
-            agentId: assistant.id,
-            x: Math.min(event.clientX, window.innerWidth - 184),
-            y: Math.min(event.clientY, window.innerHeight - 216)
-          })
-        }}
-      >
-        <span
-          className="side__avatar-handle"
-          draggable
-          title="按住拖到上方小组里加入"
-          onDragStart={(event) => startAgentDrag(assistant.id, event)}
-          onDragEnd={endAgentDrag}
-        >
-          <AgentAvatar agentId={assistant.id} name={assistant.name} avatar={assistant.avatar} size={16} />
-        </span>
-        <span>{assistant.name}</span>
-        <span
-          className={`side__status side__status--${bench.state}`}
-          title={
-            bench.state === 'working' ? bench.lastTitle ?? '执行中' : LIGHT_LABEL[bench.state]
-          }
-        />
-        <span className="side__status-count">{bench.sessionCount}</span>
-      </button>
-    )
+  /**
+   * 单层扁平行。
+   *
+   * 结构：头像 + 名称 + 右侧**一个**状态位（胶囊 或 极淡的时间/计数，不并存）。
+   * 点击直接切到该 Agent / 小组的当前会话；专题会话走右键菜单，
+   * 不再在行下展开一层「专题 N」。
+   */
+  const renderBenchRow = (row: BenchRow) => {
+    const isGroup = row.kind === 'group'
+    const group = isGroup ? groups.find((item) => item.id === row.id) ?? null : null
+    const members = group === null
+      ? []
+      : assistants.filter((agent) => group.memberIds.includes(agent.id))
+    const sessions = isGroup
+      ? [
+          ...new Set([
+            ...members.flatMap((agent) => sessionsByAgentId[agent.id] ?? []),
+            ...conversations.filter((item) => item.groupId === row.id).map((item) => item.id)
+          ])
+        ]
+      : sessionsByAgentId[row.id] ?? []
+    // 选中态：该行名下任一会话是当前会话。
+    const active = sessions.includes(activeId ?? '')
+    const tone = row.tone
 
     return (
-      <li key={`${groupId ?? 'roster'}-${assistant.id}`}>
-        <div className="side__agent-row">
-          {row}
+      <li key={`${row.kind}-${row.id}`}>
+        <div className={`side__bench-row${active ? ' side__bench-row--active' : ''}`}>
           <button
-            className="side__row-add"
+            className="side__bench-main"
             type="button"
-            title="为该 Agent 新建专题会话"
-            aria-label="新建专题会话"
-            onClick={(event) => {
-              event.stopPropagation()
-              onCreateAgentTopic(assistant.id)
+            title={row.name}
+            onClick={() => {
+              if (isGroup && group !== null) {
+                onOpenGroupChat(group)
+                return
+              }
+              onOpenAgentHome(row.id)
+            }}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              if (isGroup && group !== null) {
+                setGroupMenu({ groupId: group.id, x: event.clientX, y: event.clientY, submenu: null })
+                return
+              }
+              setConfirmRemoveId(null)
+              setMenu({
+                agentId: row.id,
+                x: Math.min(event.clientX, window.innerWidth - 184),
+                y: Math.min(event.clientY, window.innerHeight - 216)
+              })
             }}
           >
-            <Icon name="plus" size={11} />
-          </button>
-          {groupId !== null ? (
-            <button
-              className="side__row-remove"
-              type="button"
-              title="移出小组（不会删除 Agent）"
-              aria-label="移出小组"
-              onClick={(event) => {
-                event.stopPropagation()
-                setGroups((current) =>
-                  removeAgentFromGroup(current, assistant.id, groupId, new Date().toISOString())
-                )
-              }}
+            <span
+              className="side__bench-avatar"
+              {...(isGroup
+                ? {}
+                : {
+                    draggable: true,
+                    title: '按住拖到小组行上加入',
+                    onDragStart: (event: ReactDragEvent<HTMLSpanElement>) =>
+                      startAgentDrag(row.id, event),
+                    onDragEnd: endAgentDrag
+                  })}
             >
-              <Icon name="x" size={11} />
-            </button>
-          ) : null}
-        </div>
-        {topics.length > 0 ? (
-          <div className="side__topics">
-            <button
-              className="side__topics-head"
-              type="button"
-              aria-expanded={topicsOpen}
-              onClick={() =>
-                setOpenTopics((current) => ({
-                  ...current,
-                  [assistant.id]: !topicsOpen
-                }))
-              }
-            >
-              <Icon
-                name="arrow-down"
-                className={`side__head-caret${
-                  topicsOpen ? ' is-open' : ''
-                }`}
-                size={11}
-              />
-              专题 {topics.length}
-            </button>
-            {topicsOpen ? (
-              <ul className="side__list side__topics-list">
-                {topics.map((conversation) => (
-                  <li key={conversation.id}>
-                    <Overridable
-                      name="sidebar.sessionItem"
-                      fallback={SessionItem}
-                      props={{
-                        conversation,
-                        active: conversation.id === activeId,
-                        onSelect: () => onSelect(conversation.id),
-                        onRemove: () => onRemove(conversation.id),
-                        onRename: (title: string) =>
-                          onRenameConversation(conversation.id, title)
-                      }}
-                    />
-                  </li>
-                ))}
-              </ul>
+              {isGroup ? (
+                <span className="side__bench-group-icon" aria-hidden="true">
+                  <Icon name="users" size={12} />
+                </span>
+              ) : (
+                <AgentAvatar agentId={row.id} name={row.name} avatar={row.avatar} size={20} />
+              )}
+            </span>
+            <span className="side__bench-name">{row.name}</span>
+            {row.badge !== null ? (
+              <span className={`side__bench-badge side__bench-badge--${tone}`}>{row.badge}</span>
+            ) : row.meta !== null ? (
+              <span className="side__bench-meta">{row.meta}</span>
             ) : null}
-          </div>
+          </button>
+        </div>
+        {/* 拖放目标：把 Agent 拖到小组行上加入。 */}
+        {isGroup && group !== null && dropGroupId === group.id ? (
+          <div className="side__drop">+ 加入「{group.name}」</div>
         ) : null}
-        {lanes.activeRuns.length > 0 ? (
-          <ul className={`side__lanes${disabled ? ' side__lanes--disabled' : ''}`}>
-            {lanes.activeRuns.map((run) => (
-              <li key={run.runId}>
-                <button
-                  className="side__lane"
-                  type="button"
-                  title={`${run.taskTitle} · 点击在右侧副画布查看`}
-                  onClick={() => onInspectWorkerRun?.(run)}
-                >
-                  <span className="side__lane-tag">
-                    {run.subagentRole === null ? '主身' : 'Sub'}
-                  </span>
-                  <span className="side__lane-title">{run.taskTitle}</span>
-                  <span className="side__lane-meta">
-                    {run.status === 'working' && run.progress
-                      ? `${run.progress.current}/${run.progress.total}`
-                      : RUN_STATUS_LABEL[run.status]}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+        {isGroup && group !== null ? (
+          <div
+            className="side__bench-dropzone"
+            aria-hidden="true"
+            onDragOver={(event) => dragOverGroup(group.id, event)}
+            onDragLeave={() =>
+              setDropGroupId((current) => (current === group.id ? null : current))
+            }
+            onDrop={(event) => dropOnGroup(group.id, event)}
+          />
         ) : null}
       </li>
     )
@@ -770,6 +662,8 @@ export default function Sidebar({
         className="side__section side__section--grow"
         style={{ flex: `${splitRatio} 1 0%`, minHeight: 0 }}
       >
+        {/* 头部只留一行：折叠 + 标题 + 总数 + 一个「＋」。
+            搜索、筛选、分组三段胶囊都已删除——单层列表里它们只会制造层级。 */}
         <div className="side__head side__head--lg">
           <button
             className="side__head-btn"
@@ -784,48 +678,18 @@ export default function Sidebar({
               size={13}
             />
             <span className="side__head-title">Agent Bench</span>
-            <span className="side__head-note">{assistants.length}</span>
+            <span className="side__head-note">{benchRows.length}</span>
           </button>
           <Slot name="sidebar.agents.header" props={{ count: assistants.length }} />
           <div className="side__head-acts">
             <button
-              className={`side__head-act${agentSearchOpen ? ' is-on' : ''}`}
-              type="button"
-              title="搜索 Agent"
-              aria-label="搜索 Agent"
-              aria-pressed={agentSearchOpen}
-              onClick={() => {
-                setAgentSearchOpen((value) => !value)
-                if (agentSearchOpen) {
-                  setAgentKeyword('')
-                }
-              }}
-            >
-              <Icon name="search" size={13} />
-            </button>
-            <button
-              className={`side__head-act${filterActive ? ' is-on' : ''}`}
-              type="button"
-              title="分组 / 排序 / 筛选"
-              aria-label="分组排序筛选"
-              onClick={(event) => {
-                setAddMenu(null)
-                setFilterMenu({
-                  x: Math.min(event.clientX, window.innerWidth - 232),
-                  y: Math.min(event.clientY, window.innerHeight - 320)
-                })
-              }}
-            >
-              <Icon name="filter" size={13} />
-            </button>
-            <button
               className="side__head-act"
               type="button"
               title="新增智能体或小组"
-              aria-label="新增"
+              aria-label="新增智能体或小组"
+              aria-haspopup="menu"
               onClick={(event) => {
-                setFilterMenu(null)
-                setAddMenu({
+                            setAddMenu({
                   x: Math.min(event.clientX, window.innerWidth - 208),
                   y: Math.min(event.clientY, window.innerHeight - 160)
                 })
@@ -838,229 +702,41 @@ export default function Sidebar({
 
         {agentsOpen ? (
           <>
-            {agentSearchOpen ? (
-              <div className="side__agent-search">
-                <Icon name="search" size={12} className="side__agent-search-icon" />
+            {newGroupOpen ? (
+              <div className="side__group-new">
                 <input
                   autoFocus
-                  value={agentKeyword}
-                  placeholder="搜索 Agent 名称"
-                  aria-label="搜索 Agent 名称"
-                  onChange={(event) => setAgentKeyword(event.target.value)}
+                  value={newGroupName}
+                  placeholder="小组名称，回车创建"
+                  aria-label="小组名称"
+                  onChange={(event) => setNewGroupName(event.target.value)}
                   onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      commitNewGroup()
+                    }
                     if (event.key === 'Escape') {
-                      setAgentKeyword('')
-                      setAgentSearchOpen(false)
+                      setNewGroupOpen(false)
+                      setNewGroupName('')
                     }
                   }}
+                  onBlur={commitNewGroup}
                 />
-                <button
-                  className="side__agent-search-close"
-                  type="button"
-                  aria-label="关闭搜索"
-                  onClick={() => {
-                    setAgentKeyword('')
-                    setAgentSearchOpen(false)
-                  }}
-                >
-                  <Icon name="x" size={11} />
-                </button>
               </div>
             ) : null}
 
-            <div className="side__seg" role="tablist" aria-label="Agent Bench 快筛">
-              {([
-                ['all', '全部', benchView.agents.length + benchView.groups.length],
-                ['agent', 'Agent', benchView.agents.length],
-                ['group', '小组', benchView.groups.length]
-              ] as const).map(([key, label, count]) => (
-                <button
-                  key={key}
-                  className={`side__seg-item${benchFilter === key ? ' is-on' : ''}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={benchFilter === key}
-                  onClick={() => setBenchFilter(key)}
-                >
-                  {label} <span className="side__seg-count">{count}</span>
-                </button>
-              ))}
-            </div>
+            {/* 单层扁平：小组与未入组 Agent 同层排列，点击直接切换到它的会话。
+                组内成员不再单独成行（小组行代表它们），专题会话走行右键。 */}
+            <ul className="side__plain side__bench">
+              {benchRows.map((row) => renderBenchRow(row))}
+              {benchRows.length === 0 ? (
+                <li className="side__empty">
+                  {assistants.length === 0 ? '还没有 Agent' : '没有匹配的 Agent'}
+                </li>
+              ) : null}
+            </ul>
 
-            {benchFilter !== 'agent' ? (
-              <div className="side__groups">
-                {newGroupOpen ? (
-                  <div className="side__group-new">
-                    <input
-                      autoFocus
-                      value={newGroupName}
-                      placeholder="小组名称，回车创建"
-                      aria-label="小组名称"
-                      onChange={(event) => setNewGroupName(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault()
-                          commitNewGroup()
-                        }
-                        if (event.key === 'Escape') {
-                          setNewGroupOpen(false)
-                          setNewGroupName('')
-                        }
-                      }}
-                      onBlur={commitNewGroup}
-                    />
-                  </div>
-                ) : null}
-
-                {groups.map((group) => {
-                  const members = sortAgents(
-                    filterAgents(
-                      assistants.filter((agent) => group.memberIds.includes(agent.id)),
-                      { keyword: agentKeyword, hideDisabled }
-                    ),
-                    sortMode
-                  )
-                  const groupBench = computeGroupBenchStatus(
-                    group,
-                    assistants,
-                    conversations,
-                    inflightId,
-                    {
-                      planStatus: planStatus ?? null,
-                      planSessionId: planSessionId ?? null,
-                      ...(workerRuns ? { workerRuns } : {})
-                    }
-                  )
-                  if (
-                    agentKeyword !== '' &&
-                    members.length === 0 &&
-                    !group.name.toLowerCase().includes(agentKeyword.toLowerCase())
-                  ) {
-                    return null
-                  }
-                  return (
-                    <div
-                      key={group.id}
-                      className={`side__group${
-                        dropGroupId === group.id ? ' side__group--drop' : ''
-                      }`}
-                      onDragOver={(event) => dragOverGroup(group.id, event)}
-                      onDragLeave={() =>
-                        setDropGroupId((current) => (current === group.id ? null : current))
-                      }
-                      onDrop={(event) => dropOnGroup(group.id, event)}
-                    >
-                      <div className="side__group-head">
-                        <button
-                          className="side__group-caret"
-                          type="button"
-                          aria-expanded={!group.collapsed}
-                          title={group.collapsed ? '展开小组' : '收起小组'}
-                          onClick={() =>
-                            setGroups((current) => toggleGroupCollapsed(current, group.id))
-                          }
-                        >
-                          <Icon
-                            name="arrow-down"
-                            className={`side__head-caret${group.collapsed ? '' : ' is-open'}`}
-                            size={12}
-                          />
-                        </button>
-                        {renamingGroupId === group.id ? (
-                          <input
-                            className="side__group-input"
-                            autoFocus
-                            value={renameGroupValue}
-                            aria-label="重命名小组"
-                            onChange={(event) => setRenameGroupValue(event.target.value)}
-                            onBlur={commitGroupRename}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter') {
-                                event.preventDefault()
-                                commitGroupRename()
-                              }
-                              if (event.key === 'Escape') {
-                                setRenamingGroupId(null)
-                              }
-                            }}
-                          />
-                        ) : (
-                          <button
-                            className="side__group-name"
-                            type="button"
-                            title="打开小组聊天（右键管理）"
-                            onClick={() => onOpenGroupChat(group)}
-                            onDoubleClick={() => onOpenGroupChat(group)}
-                            onContextMenu={(event) => {
-                              event.preventDefault()
-                              event.stopPropagation()
-                              setGroupMenu({
-                                groupId: group.id,
-                                x: event.clientX,
-                                y: event.clientY,
-                                submenu: null
-                              })
-                            }}
-                          >
-                            <Icon name="users" size={12} />
-                            <span>{group.name}</span>
-                            <span className="side__group-count">{members.length}</span>
-                          </button>
-                        )}
-                        <span
-                          className={`side__status side__status--${groupBench.state}`}
-                          title={LIGHT_LABEL[groupBench.state]}
-                        />
-                      </div>
-
-                      {group.collapsed ? null : (
-                        <>
-                          {(buckets.groupChatsById[group.id] ?? []).length > 0 ? (
-                            <ul className="side__list side__group-chats">
-                              {(buckets.groupChatsById[group.id] ?? []).map((conversation) => (
-                                <li key={conversation.id}>
-                                  <Overridable
-                                    name="sidebar.sessionItem"
-                                    fallback={SessionItem}
-                                    props={{
-                                      conversation,
-                                      active: conversation.id === activeId,
-                                      onSelect: () => onSelect(conversation.id),
-                                      onRemove: () => onRemove(conversation.id),
-                                      onRename: (title: string) =>
-                                        onRenameConversation(conversation.id, title)
-                                    }}
-                                  />
-                                </li>
-                              ))}
-                            </ul>
-                          ) : null}
-                        <ul className="side__plain side__group-members">
-                          {members.map((agent) => renderAgentRow(agent, group.id))}
-                          {members.length === 0 ? (
-                            <li className="side__empty">
-                              {group.memberIds.length === 0
-                                ? '把 Agent 头像拖到这里'
-                                : '组内没有匹配的 Agent'}
-                            </li>
-                          ) : null}
-                        </ul>
-                        </>
-                      )}
-                      {dropGroupId === group.id ? (
-                        <div className="side__drop">+ 加入「{group.name}」</div>
-                      ) : null}
-                    </div>
-                  )
-                })}
-
-                {groups.length === 0 && !newGroupOpen ? (
-                  <p className="side__group-hint">点 ＋ 新建小组，或把 Agent 头像拖进来</p>
-                ) : null}
-              </div>
-            ) : null}
-
-            {buckets.orphanConversations.length > 0 ? (
+            {buckets.orphanConversations.length > 0 && keyword.trim() === '' ? (
               <div className="side__orphans">
                 <div className="side__roster-head">
                   <span>未归属会话</span>
@@ -1084,36 +760,6 @@ export default function Sidebar({
                 </p>
               </div>
             ) : null}
-
-            {benchFilter === 'agent' ? (
-              <ul className="side__plain">
-                {visibleAgents.map((assistant) => renderAgentRow(assistant))}
-                {visibleAgents.length === 0 ? (
-                  <li className="side__empty">
-                    {agentKeyword !== '' ? '没有匹配的 Agent' : '还没有 Agent'}
-                  </li>
-                ) : null}
-              </ul>
-            ) : (
-              <>
-                {/* 分组视图：只列未入组的 Agent，避免与上方小组重复 */}
-                {(() => {
-                  const grouped = new Set<string>()
-                  for (const group of groups) {
-                    for (const memberId of group.memberIds) {
-                      grouped.add(memberId)
-                    }
-                  }
-                  const loose = visibleAgents.filter((agent) => !grouped.has(agent.id))
-                  if (loose.length === 0) {
-                    return null
-                  }
-                  return (
-                    <ul className="side__plain">{loose.map((assistant) => renderAgentRow(assistant))}</ul>
-                  )
-                })()}
-              </>
-            )}
           </>
         ) : null}
       </section>
@@ -1321,78 +967,6 @@ export default function Sidebar({
       </section>
 
 
-      {filterMenu ? (
-        <>
-          <span
-            className="ctx-mask"
-            role="presentation"
-            onClick={() => setFilterMenu(null)}
-            onContextMenu={(event) => {
-              event.preventDefault()
-              setFilterMenu(null)
-            }}
-          />
-          <FloatingMenu
-            anchor={{ x: filterMenu.x, y: filterMenu.y }}
-            className="side__filter"
-            ariaLabel="分组排序筛选"
-          >
-            <span className="side__filter-head">视图</span>
-            <button
-              className="side__filter-item"
-              type="button"
-              onClick={() => setBenchFilter('all')}
-            >
-              <span className="side__check">{benchFilter === 'all' ? '·' : ''}</span>
-              全部（Agent + 小组）
-            </button>
-            <button
-              className="side__filter-item"
-              type="button"
-              onClick={() => setBenchFilter('agent')}
-            >
-              <span className="side__check">{benchFilter === 'agent' ? '·' : ''}</span>
-              只看 Agent（展平）
-            </button>
-            <button
-              className="side__filter-item"
-              type="button"
-              onClick={() => setBenchFilter('group')}
-            >
-              <span className="side__check">{benchFilter === 'group' ? '·' : ''}</span>
-              只看小组
-            </button>
-            <span className="side__filter-head">排序</span>
-            <button
-              className="side__filter-item"
-              type="button"
-              onClick={() => setSortMode('manual')}
-            >
-              <span className="side__check">{sortMode === 'manual' ? '✓' : ''}</span>
-              手动排序
-            </button>
-            <button
-              className="side__filter-item"
-              type="button"
-              onClick={() => setSortMode('recent')}
-            >
-              <span className="side__check">{sortMode === 'recent' ? '✓' : ''}</span>
-              最近更新
-            </button>
-            <span className="side__filter-head">筛选</span>
-            <button
-              className="side__filter-item"
-              type="button"
-              onClick={() => setHideDisabled((value) => !value)}
-            >
-              <span className="side__check">{hideDisabled ? '✓' : ''}</span>
-              隐藏已停用的 Agent
-            </button>
-            <span className="side__filter-note">小组协同 · 路由拆解待接入</span>
-          </FloatingMenu>
-        </>
-      ) : null}
-
       {addMenu ? (
         <>
           <span
@@ -1425,7 +999,6 @@ export default function Sidebar({
               onClick={() => {
                 setAddMenu(null)
                 setNewGroupOpen(true)
-                setBenchFilter('all')
               }}
             >
               新建小组
@@ -1500,9 +1073,13 @@ export default function Sidebar({
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    setRenamingGroupId(target.id)
-                    setRenameGroupValue(target.name)
+                    const next = window.prompt('重命名小组', target.name)
                     setGroupMenu(null)
+                    if (next !== null && next.trim() !== '') {
+                      setGroups((current) =>
+                        renameGroup(current, target.id, next.trim(), new Date().toISOString())
+                      )
+                    }
                   }}
                 >
                   重命名

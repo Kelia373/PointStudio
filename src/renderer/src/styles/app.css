@@ -9147,3 +9147,252 @@ select:focus {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ---------------------------------------------------------------- Agent Bench 单层扁平行
+
+   旧实现是「小组卡片 → 组内 Agent → 专题折叠」三层，靠 border / 缩进 / 折叠态
+   表达层级。扁平化后层级信息全部消失，只剩「一行一件事」：
+   头像 + 名称 + 右侧一个状态位。
+
+   样式只做三件事，任何多余装饰都会把「平」破坏掉：
+   1. 选中态用左侧 2px 主题色竖条 + 轻底色（不用整行反色，那会盖掉状态色）；
+   2. 状态位只有一个：胶囊 或 极淡副信息，二者不并存；
+   3. 悬停只提亮底色，不位移、不加边框（列表长，位移会晃）。 */
+.side__bench {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 var(--sp-1);
+}
+
+.side__bench-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: var(--rad-ctl);
+}
+
+/* 选中态：2px 主题色竖条贴在行左侧。 */
+.side__bench-row--active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 2px;
+  height: 14px;
+  transform: translateY(-50%);
+  border-radius: var(--rad-pill);
+  background: var(--accent);
+}
+
+.side__bench-row--active {
+  background: var(--surface-2);
+}
+
+.side__bench-row:hover {
+  background: var(--hover);
+}
+
+.side__bench-main {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--rad-ctl);
+  text-align: left;
+}
+
+.side__bench-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  cursor: grab;
+}
+
+.side__bench-avatar:active {
+  cursor: grabbing;
+}
+
+.side__bench-group-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--rad-xs);
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+
+.side__bench-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-md);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side__bench-row--active .side__bench-name {
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* 语义胶囊：只有「要我动手」的状态才出现。 */
+.side__bench-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 16px;
+  padding: 0 var(--sp-1);
+  border-radius: var(--rad-pill);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.side__bench-badge--working {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.side__bench-badge--waiting {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.side__bench-badge--error {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+/* 空闲时的极淡副信息：时间或会话数。刻意比名称淡两档，
+   它只是「你多久没来过」的提示，不该和名称抢注意力。 */
+.side__bench-meta {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 拖放热区：覆盖整行，拖 Agent 到小组行上即可加入。 */
+.side__bench-dropzone {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.side__bench-dropzone::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--rad-ctl);
+  border: 1px solid transparent;
+}
+
+/* ---------------------------------------------------------------- 思考折叠块
+
+   无外框：折叠头是唯一可见的边界，展开区靠左侧 2px 竖线划分「这是过程」。
+   加边框会让每条助手消息都多出一个盒子，长对话里非常吵。 */
+.thinking {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-2);
+}
+
+.thinking__head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  align-self: flex-start;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 var(--sp-1);
+  border-radius: var(--rad-xs);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  text-align: left;
+}
+
+.thinking__head:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.thinking__caret {
+  flex: none;
+  opacity: 0.7;
+  transition: transform var(--dur-toggle) var(--ease-out);
+}
+
+.thinking__caret.is-open {
+  transform: rotate(180deg);
+}
+
+.thinking__dot.is-live {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: var(--rad-pill);
+  background: var(--accent);
+  animation: side-status-pulse var(--dur-pulse) var(--ease-inout) infinite;
+}
+
+.thinking__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 展开区：左侧 2px 导引竖线，正文右移一点。 */
+.thinking__body {
+  padding-left: var(--sp-3);
+}
+
+.thinking__guide {
+  padding-left: var(--sp-3);
+  border-left: 2px solid var(--border);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.thinking__p {
+  margin: 0 0 var(--sp-1);
+  line-height: 1.6;
+}
+
+.thinking__p:last-child {
+  margin-bottom: 0;
+}
+
+.thinking__list {
+  margin: 0 0 var(--sp-1);
+  padding-left: var(--sp-4);
+  line-height: 1.6;
+}
+
+.thinking__list:last-child {
+  margin-bottom: 0;
+}
+
+.thinking__code {
+  padding: 0 var(--sp-1);
+  border-radius: var(--rad-xs);
+  background: var(--code-bg);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--text);
+}
+
+.thinking__strong {
+  color: var(--text);
+  font-weight: 600;
+}
