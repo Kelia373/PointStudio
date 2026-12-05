@@ -82,13 +82,19 @@ test('输入框不再出现 emoji 占位与独立胶囊行（行内胶囊用矢�
 
 test('Phase 1.5 侧栏结构性红线（这几条都曾被走查打回过）', () => {
   const sidebar = source('../Sidebar.tsx')
-  // P0：分组模式下组内 Agent 的专题不能因为 groupId 非空而消失
+  // P0：专题不能因为 groupId 非空而消失。
+  // 扁平化后「专题」不再是行下方的折叠层（那正是本次要删的三层结构），
+  // 因此断言从「按 topics 渲染列表」改为「不再用 groupId 卡住、且仍能进到专题」：
+  // 专题会话通过行右键菜单 / Agent 首页进入，Sidebar 仍要从 buckets 取它们。
   assert.equal(
     /groupI?d\s*===\s*null\s*&&\s*topics\.length/.test(sidebar),
     false,
     '不能再用 groupId === null 卡住组内 Agent 的专题列表'
   )
-  assert.ok(sidebar.includes('{topics.length > 0 ? ('), '专题列表按 topics 是否为空渲染')
+  assert.ok(
+    sidebar.includes('agentTopicsById'),
+    '专题会话仍要从 buckets.agentTopicsById 取（不是被删掉）'
+  )
   // P1：Project 区块必须在 Agent Bench 之后
   const benchAt = sidebar.indexOf('side__head-title">Agent Bench<')
   const projectAt = sidebar.indexOf('side__head-title">Project<')
@@ -128,11 +134,13 @@ test('Phase 2.5：渲染层不再合成内置助手（空态引导由界面负�
     '冷启动不再自动创建内置助手主聊天'
   )
 
+  // 扁平化后不再有「全部 | Agent | 小组」三段快筛，也不再有展平/分组两种渲染分支：
+  // 所有 Agent 与小组都在同一个单层列表里（由 lib/benchRows 装配）。
   const sidebar = source('../Sidebar.tsx')
-  assert.ok(sidebar.includes('benchFilter'), 'Agent Bench 必须有三段快筛状态')
-  assert.ok(sidebar.includes('side__seg'), '三段快筛胶囊必须渲染')
-  assert.ok(sidebar.includes("benchFilter === 'agent'"), '展平模式必须存在')
-  assert.ok(sidebar.includes("benchFilter !== 'agent'"), '小组区块只在非展平模式显示')
+  assert.equal(sidebar.includes('side__seg'), false, '三段快筛胶囊已删除')
+  assert.equal(sidebar.includes('benchFilter'), false, '筛选状态已删除')
+  assert.ok(sidebar.includes('benchRows.map'), 'Agent Bench 必须渲染单层扁平行')
+  assert.ok(sidebar.includes('buildBenchRows'), '扁平行由纯函数装配')
   assert.ok(sidebar.includes('role="separator"'), 'Agent Bench 与 Project 之间必须有分隔条')
   assert.ok(sidebar.includes('clampSidebarRatio'), '分隔条高度必须夹在安全区间')
   assert.ok(sidebar.includes('onDoubleClick'), '分隔条必须支持双击复位')
