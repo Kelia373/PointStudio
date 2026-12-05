@@ -51,6 +51,8 @@ interface FakeClient {
   request(method: string, params: unknown, timeoutMs?: number): Promise<unknown>
   dispose(): void
   push(notification: { method: string; params?: unknown }): void
+  /** 模拟运行时往 stderr 打一行（授权链接就是从这里来的）。 */
+  writeStderr(line: string): void
   failNext(message: string): void
   exit(): void
   /** 让下一次 `authenticate` 挂起，直到测试手动 resolve。 */
@@ -64,7 +66,7 @@ interface FakeClientFactory {
 
 function makeFakeClients(options: { holdAuthenticate?: boolean } = {}): FakeClientFactory {
   const clients: FakeClient[] = []
-  const spawn = ((): FakeClient => {
+  const spawn = ((_spawnOptions, hooks?: { onStderr?: (line: string) => void; onStderrChunk?: (chunk: string) => void }): FakeClient => {
     const requestLog: Array<{ method: string; params: unknown; timeoutMs?: number }> = []
     const listeners = new Set<(notification: { method: string; params?: unknown }) => void>()
     let failure: string | null = null
@@ -106,6 +108,11 @@ function makeFakeClients(options: { holdAuthenticate?: boolean } = {}): FakeClie
         for (const listener of listeners) {
           listener(notification)
         }
+      },
+      writeStderr: (line) => {
+        // 与真实 AcpJsonRpcClient 的顺序一致：先给原始块，再给按行切好的那行。
+        hooks?.onStderrChunk?.(line)
+        hooks?.onStderr?.(line.trim())
       },
       failNext: (message) => {
         failure = message
@@ -226,9 +233,9 @@ async function makeService(
       opened.push(url)
     },
     fetchImpl: (async () => new Response('ok', { status: 200 })) as unknown as typeof fetch,
-    spawn: (spawnOptions) => {
+    spawn: (spawnOptions, hooks) => {
       spawnArgs.push([...(spawnOptions.args ?? [])])
-      return fake.spawn(spawnOptions)
+      return fake.spawn(spawnOptions, hooks)
     },
     resolveOnPath: () => options.resolveOnPath ?? null,
     ...overrides
@@ -255,7 +262,7 @@ async function makeService(
 
 // ---------------------------------------------------------------- 隔离
 
-test('环境隔离：宿主 GOOGLE_* / GEMINI_API_KEY / AGY_ACP_* 全部剥离', () => {
+test('环境隔离：宿主 GOOGLE_* / GEMINI_API_KEY / GEMINI_HOME / AGY_ACP_* 全部剥离', () => {
   const dirs = buildProfileDirs('/data', 'p1')
   const env = buildIsolatedAntigravityEnv(
     {
@@ -269,6 +276,8 @@ test('环境隔离：宿主 GOOGLE_* / GEMINI_API_KEY / AGY_ACP_* 全部剥离',
       AGY_ACP_TOKEN: 'leak-token',
       AGY_ACP_FORCE_FILE_STORAGE: '0',
       AGY_SOMETHING: 'leak',
+      // 宿主自己装过 Gemini CLI 时一定会有这个：留着就是所有账号共用一份登录态。
+      GEMINI_HOME: '/home/real/.gemini',
       BROWSER: 'firefox'
     },
     { authMethod: 'oauth-personal', gcpProject: null, gcpLocation: null, apiKey: null },
@@ -286,6 +295,8 @@ test('环境隔离：宿主 GOOGLE_* / GEMINI_API_KEY / AGY_ACP_* 全部剥离',
   // 强制项。
   assert.equal(env['AGY_ACP_FORCE_FILE_STORAGE'], '1')
   assert.equal(env['PYTHONUNBUFFERED'], '1')
+  // 垫片直指 exe 时没法在命令行里塞环境变量，只能由父进程给。
+  assert.equal(env['ELECTRON_RUN_AS_NODE'], '1')
 
   // 目录隔离：HOME 一族全部指向 Profile 目录。
   assert.equal(env['HOME'], dirs.home)
@@ -293,6 +304,44 @@ test('环境隔离：宿主 GOOGLE_* / GEMINI_API_KEY / AGY_ACP_* 全部剥离',
   assert.equal(env['XDG_CONFIG_HOME'], dirs.config)
   assert.equal(env['XDG_DATA_HOME'], dirs.data)
   assert.equal(env['XDG_CACHE_HOME'], dirs.cache)
+})
+
+test('环境隔离：GEMINI_HOME 剥离宿主值并注入该 Profile 独占目录', () => {
+  const dirs = buildProfileDirs('/data', 'p-gemini')
+  const env = buildIsolatedAntigravityEnv(
+    // 宿主两个都要：一个是「用户自己装的 Gemini CLI」，一个是相对路径写法。
+    { PATH: '/usr/bin', GEMINI_HOME: '/home/real/.gemini' },
+    { authMethod: 'oauth-personal', gcpProject: null, gcpLocation: null, apiKey: null },
+    dirs,
+    null,
+    '/shim'
+  )
+
+  assert.equal(env['GEMINI_HOME'], dirs.geminiHome, '必须注入该 Profile 自己的账号根')
+  assert.notEqual(env['GEMINI_HOME'], '/home/real/.gemini', '宿主值必须被替换掉')
+  assert.ok(env['GEMINI_HOME']!.startsWith(dirs.root), '注入目录必须落在 Profile 根下')
+
+  // 两个 Profile 的账号根不能是同一个目录，否则「隔离」只是说法。
+  const other = buildProfileDirs('/data', 'p-other')
+  assert.notEqual(other.geminiHome, dirs.geminiHome)
+  assert.equal(
+    buildIsolatedAntigravityEnv({ PATH: '/usr/bin' }, { authMethod: 'oauth-personal', gcpProject: null, gcpLocation: null, apiKey: null }, other, null, '/shim')['GEMINI_HOME'],
+    other.geminiHome
+  )
+})
+
+test('环境隔离：没设宿主 GEMINI_HOME 时也照样注入（不依赖运行时的默认回退）', () => {
+  const dirs = buildProfileDirs('/data', 'p-default')
+  const env = buildIsolatedAntigravityEnv(
+    { PATH: '/usr/bin' },
+    { authMethod: 'oauth-personal', gcpProject: null, gcpLocation: null, apiKey: null },
+    dirs,
+    null,
+    '/shim'
+  )
+  // 运行时日志会写 "default; $GEMINI_HOME is unset"——那种情况下它回退到 $HOME/.gemini，
+  // 一旦 HOME 也被换掉就只是「碰巧」隔离。显式注入才是确定的。
+  assert.equal(env['GEMINI_HOME'], dirs.geminiHome)
 })
 
 test('环境隔离：oauth-business 只注入 GCP 项目与区域', () => {
@@ -1162,6 +1211,156 @@ test('登录：gemini-api-key 模式验活成功 → signedIn', async () => {
   }
 })
 
+test('登录：运行时把授权链接打在 stderr → 立刻 waiting 并打开浏览器（真机形态）', async () => {
+  const harness = await makeService({}, { holdAuthenticate: true })
+  try {
+    const created = await harness.service.createProfile({ label: 'stderr 号' })
+    if (!created.ok) {
+      return
+    }
+    const started = await harness.service.startAuth(created.value.id)
+    assert.equal(started.ok, true)
+
+    const client = harness.clients[0]!
+    // 官方 agy_acp_server 1.5.2 的真实输出：不推 ACP 通知、也不 resolve authenticate，
+    // 只把链接打在 stderr 这一行里。
+    const authUrl =
+      'https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=abc' +
+      '&redirect_uri=http%3A%2F%2F127.0.0.1%3A4809%2F&state=xyz&prompt=consent'
+    client.writeStderr(`Open the following link to authenticate the ACP server: ${authUrl}`)
+
+    const status = await harness.service.status()
+    assert.equal(status.authFlow.phase, 'waiting', '收到 URL 必须立刻离开 starting')
+    assert.equal(status.authFlow.authUrl, authUrl)
+    assert.deepEqual(harness.opened, [authUrl], '必须真的交给系统浏览器')
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+test('登录：stderr 里非白名单的链接不打开，也不会被当成授权地址', async () => {
+  const harness = await makeService({}, { holdAuthenticate: true })
+  try {
+    const created = await harness.service.createProfile({ label: '可疑号' })
+    if (!created.ok) {
+      return
+    }
+    await harness.service.startAuth(created.value.id)
+    const client = harness.clients[0]!
+
+    // file: 与内网 http 都不该被当成登录页。
+    client.writeStderr('see file:///C:/Users/me/secret.txt for details')
+    client.writeStderr('proxy at http://192.168.1.10/admin')
+
+    assert.deepEqual(harness.opened, [], '白名单外的一律不许打开')
+    assert.equal((await harness.service.status()).authFlow.phase, 'starting', '拿不到合法 URL 就继续等')
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+test('登录：同一个 URL 从 stderr 重复到达时只打开一次浏览器', async () => {
+  const harness = await makeService({}, { holdAuthenticate: true })
+  try {
+    const created = await harness.service.createProfile({ label: '去重号' })
+    if (!created.ok) {
+      return
+    }
+    await harness.service.startAuth(created.value.id)
+    const client = harness.clients[0]!
+    const authUrl = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=dup'
+    // 按块与按行会各扫一次，实际运行时同一行可能被两条通路都命中。
+    client.writeStderr(authUrl)
+    client.writeStderr(authUrl)
+
+    assert.deepEqual(harness.opened, [authUrl], '重复 URL 不该连开多个标签')
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+test('登录：回环 HTTP 失败时改走 inbox 文件，1 秒内被读走并打开', async () => {
+  const harness = await makeService({}, { holdAuthenticate: true })
+  try {
+    const created = await harness.service.createProfile({ label: 'inbox 号' })
+    if (!created.ok) {
+      return
+    }
+    await harness.service.startAuth(created.value.id)
+
+    // 模拟垫片「回环 POST 没打通、只能落盘」：直接往 inbox 里丢一个文件。
+    const { mkdir, writeFile } = await import('node:fs/promises')
+    const inbox = join(harness.dir, 'antigravity', 'shims', 'inbox')
+    await mkdir(inbox, { recursive: true })
+    const authUrl = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=inbox'
+    await writeFile(
+      join(inbox, `browser-${Date.now()}-x.json`),
+      JSON.stringify({ url: authUrl }),
+      'utf8'
+    )
+
+    // 服务每拍（1s）drain 一次；给两拍余量。
+    await waitFor(() => harness.opened.length > 0, 4_000)
+
+    assert.deepEqual(harness.opened, [authUrl], 'inbox 里的 URL 必须被读走并打开')
+    assert.equal((await harness.service.status()).authFlow.phase, 'waiting')
+    // 读过就删：第二拍不该重复打开。
+    await new Promise((resolve) => setTimeout(resolve, 1_500))
+    assert.equal(harness.opened.length, 1)
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+test('登录：stderr 的 URL 也要过 seq 守门，旧流程的迟到链接不打开', async () => {
+  const harness = await makeService({}, { holdAuthenticate: true })
+  try {
+    const created = await harness.service.createProfile({ label: '迟到号' })
+    if (!created.ok) {
+      return
+    }
+    await harness.service.startAuth(created.value.id)
+    const staleClient = harness.clients[0]!
+    await harness.service.cancelAuth()
+    assert.deepEqual(harness.opened, [])
+
+    // 取消之后，旧客户端才把链接打出来。
+    staleClient.writeStderr(
+      'Open the following link: https://accounts.google.com/o/oauth2/v2/auth?client_id=late'
+    )
+    assert.deepEqual(harness.opened, [], '已取消的流程不该再打开浏览器')
+    assert.equal((await harness.service.status()).authFlow.phase, 'cancelled')
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+test('创建账号时同步建好 gemini-home（运行时账号根）', async () => {
+  const harness = await makeService()
+  try {
+    const created = await harness.service.createProfile({ label: '目录号' })
+    if (!created.ok) {
+      return
+    }
+    const dirs = buildProfileDirs(harness.dir, created.value.id)
+    assert.ok(existsSync(dirs.geminiHome), `必须预先建好 ${dirs.geminiHome}`)
+    assert.ok(existsSync(dirs.home))
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+/** 等一个条件成立；超时返回，让断言给出真实差异而不是永远挂着。 */
+async function waitFor(predicate: () => boolean, timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (predicate()) {
+      return
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+}
+
 test('登录：已有流程在跑时拒绝重复启动（不静默重开）', async () => {
   const harness = await makeService({}, { holdAuthenticate: true })
   try {
@@ -1487,13 +1686,15 @@ test('凭据存储：密文存在但加密后端消失时按「无凭据」处�
   }
 })
 
-test('包装器脚本：Windows .cmd 与 Unix sh 都带 ELECTRON_RUN_AS_NODE', () => {
-  const win = buildWindowsWrapper('C:\\App\\PointStudio.exe', 'C:\\data\\browser-shim.mjs')
+test('包装器脚本：Windows .cmd 用 "%~1"（不是裸 %*），Unix sh 用 "$@"', () => {
+  const win = buildWindowsWrapper('C:\\App\\PointStudio.exe', 'C:\\data\\browser-shim.cjs')
   assert.match(win, /ELECTRON_RUN_AS_NODE=1/)
   assert.match(win, /PointStudio\.exe/)
-  assert.match(win, /%\\*/, '参数必须原样透传')
+  // 裸 %* 会把含 `&` 的 OAuth URL 交回 cmd.exe 解析，URL 从第一个 & 处断掉。
+  assert.match(win, /"%~1"/, '参数必须用 "%~1" 透传')
+  assert.doesNotMatch(win, /%\*/, '不能再出现裸 %*')
 
-  const unix = buildUnixWrapper('/opt/PointStudio', '/data/browser-shim.mjs')
+  const unix = buildUnixWrapper('/opt/PointStudio', '/data/browser-shim.cjs')
   assert.match(unix, /^#!\/bin\/sh/)
   assert.match(unix, /ELECTRON_RUN_AS_NODE=1/)
   assert.match(unix, /"\$@"/)
