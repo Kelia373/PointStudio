@@ -429,7 +429,7 @@ test('一个 Key 都没配时补一张虚线引导卡，浮层永远不空', () 
   assert.equal(card.planTag, '未配置')
   assert.equal(card.heroText, '去绑定')
   assert.equal(card.barPercent, null)
-  assert.equal(card.settingsSection, 'model-services')
+  assert.equal(card.settingsSection, 'provider-accounts')
 })
 
 test('卡片排序：有配额 > 余额 > 不支持', () => {

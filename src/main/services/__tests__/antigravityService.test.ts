@@ -66,7 +66,10 @@ interface FakeClientFactory {
 
 function makeFakeClients(options: { holdAuthenticate?: boolean } = {}): FakeClientFactory {
   const clients: FakeClient[] = []
-  const spawn = ((_spawnOptions, hooks?: { onStderr?: (line: string) => void; onStderrChunk?: (chunk: string) => void }): FakeClient => {
+  const spawn = ((
+    _spawnOptions: import('../../ai/acp/jsonRpcClient.ts').AcpSpawnOptions,
+    hooks?: { onStderr?: (line: string) => void; onStderrChunk?: (chunk: string) => void }
+  ): FakeClient => {
     const requestLog: Array<{ method: string; params: unknown; timeoutMs?: number }> = []
     const listeners = new Set<(notification: { method: string; params?: unknown }) => void>()
     let failure: string | null = null
