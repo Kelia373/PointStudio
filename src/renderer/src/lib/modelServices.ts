@@ -26,6 +26,7 @@ export type CliEnginePresetId =
   | 'codebuddy'
   | 'continue'
   | 'mistral-vibe'
+  | 'antigravity'
   | 'custom-command'
 export type CliTransportMode = 'stdio-jsonl' | 'acp' | 'oneshot-text'
 
@@ -437,6 +438,19 @@ export function createDefaultModelServicesState(): ModelServicesState {
         cwdPolicy: 'workspace'
       },
       {
+        id: 'antigravity',
+        kind: 'cli',
+        preset: 'antigravity',
+        name: '反重力 Antigravity',
+        enabled: false,
+        launchMode: 'cli',
+        executable: 'agy acp',
+        transport: 'acp',
+        argsTemplate: 'acp --workspace {{workspace}} "{{prompt}}"',
+        permissionFlags: { 'auto-edit': '', smart: '', 'full-access': '' },
+        cwdPolicy: 'workspace'
+      },
+      {
         id: 'custom-command',
         kind: 'cli',
         preset: 'custom-command',
@@ -707,6 +721,7 @@ const CLI_PRESETS: CliEnginePresetId[] = [
   'codebuddy',
   'continue',
   'mistral-vibe',
+  'antigravity',
   'custom-command'
 ]
 const CLI_TRANSPORTS: CliTransportMode[] = ['stdio-jsonl', 'acp', 'oneshot-text']

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import TypographySettings from './TypographySettings'
 import AppearanceSettings from './AppearanceSettings'
+import AntigravitySettingsCard from './AntigravitySettingsCard'
 import type { AppearanceState } from '../lib/appearance'
 import { describeError } from '../../../shared/i18n/errors.ts'
 import type {
@@ -87,14 +88,23 @@ function splitModels(text: string): string[] {
 export default function SettingsPage({
   onClose,
   appearance,
-  onAppearanceChange
+  onAppearanceChange,
+  initialSection
 }: {
   onClose: () => void
   /** 外观四轴：由主壳持有，设置页只做受控渲染与上报。 */
   appearance?: AppearanceState
   onAppearanceChange?: (next: AppearanceState) => void
+  /**
+   * 打开时直接落在哪个二级页。
+   * 底栏的「使用详情与历史」要进用量页、「管理账户与 API Key…」要进模型服务页，
+   * 否则用户点一个带明确指向的入口，落地后还得自己在 6 组目录里再找一遍。
+   */
+  initialSection?: SettingsSectionId
 }) {
-  const [sectionId, setSectionId] = useState<SettingsSectionId>('model-services')
+  const [sectionId, setSectionId] = useState<SettingsSectionId>(() =>
+    findSettingsSection(initialSection ?? 'model-services').id
+  )
   const [query, setQuery] = useState('')
   const [services, setServices] = useState<ModelServicesState>(() =>
     parseModelServicesState(window.localStorage.getItem(MODEL_SERVICES_KEY))
@@ -147,6 +157,15 @@ export default function SettingsPage({
   useEffect(() => {
     window.localStorage.setItem(MODEL_SERVICES_KEY, serializeModelServicesState(services))
   }, [services])
+
+  // 底栏可以在设置已打开的情况下再点另一个入口（浮层一直开着）。
+  // 那时组件不重新挂载，只换 prop——必须把 sectionId 跟过去，
+  // 否则界面上还是上一次那一页，用户以为按钮没反应。
+  useEffect(() => {
+    if (initialSection !== undefined) {
+      setSectionId(findSettingsSection(initialSection).id)
+    }
+  }, [initialSection])
 
   useEffect(() => {
     void (async () => {
@@ -551,6 +570,9 @@ export default function SettingsPage({
       case 'model-services':
         return (
           <div className="settings-services">
+            {/* 反重力挂在最顶部：它是「第三个执行引擎」，不是某个 CLI 的一个特例，
+                与下面的 API / CLI 两个 tab 并列。 */}
+            <AntigravitySettingsCard />
             <div className="settings-seg" role="tablist" aria-label="模型服务类型">
               <button
                 className={`settings-seg__btn${serviceTrack === 'api' ? ' is-on' : ''}`}
@@ -1288,6 +1310,30 @@ export default function SettingsPage({
                 onClick={() => void importBackup('replace')}
               >
                 清空并恢复
+              </button>
+            </div>
+          </div>
+        )
+
+      case 'credentials':
+        // 凭据管理：这里不重复渲染整张卡，只给反重力一个摘要入口——
+        // 认证配置与账号都在「模型服务」页统一管理，避免两处都能改、改出不一致。
+        return (
+          <div className="settings-form">
+            <p className="settings-note">
+              API Key 与 CLI 凭据按服务商分别保存；反重力的运行时、账号与登录统一在
+              「模型服务 → 反重力 Antigravity」里管理。
+            </p>
+            <div className="settings__actions">
+              <button
+                className="settings__save"
+                type="button"
+                onClick={() => {
+                  setSectionId('model-services')
+                  setServiceTrack('api')
+                }}
+              >
+                打开反重力账号与登录
               </button>
             </div>
           </div>

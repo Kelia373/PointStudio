@@ -26,6 +26,7 @@ import openclaw from '../assets/providers/openclaw.svg?raw'
 import codebuddy from '../assets/providers/codebuddy.svg?raw'
 import paseo from '../assets/providers/paseo.svg?raw'
 import continueIcon from '../assets/providers/continue.svg?raw'
+import antigravity from '../assets/providers/antigravity.svg?raw'
 import custom from '../assets/providers/custom.svg?raw'
 import { providerIconKey, type ProviderIconKey } from '../lib/providerIcons'
 
@@ -55,6 +56,7 @@ const ICONS: Record<ProviderIconKey, string> = {
   codebuddy,
   paseo,
   continue: continueIcon,
+  antigravity,
   custom
 }
 

@@ -17,10 +17,10 @@ import {
   serializeModelServicesState
 } from '../modelServices.ts'
 
-test('默认状态：14 API / 13 CLI / 3 本地 + 四槽位 + 浏览器配置', () => {
+test('默认状态：14 API / 14 CLI / 3 本地 + 四槽位 + 浏览器配置', () => {
   const state = createDefaultModelServicesState()
   assert.equal(state.api.length, 14)
-  assert.equal(state.cli.length, 13)
+  assert.equal(state.cli.length, 14)
   assert.equal(state.local.length, 3)
   assert.equal(state.slots.primaryModel, AUTO_ROUTE_MODEL)
   assert.equal(state.browser.driver, 'agent-browser-sandbox')
@@ -38,7 +38,7 @@ test('持久化解析：坏数据回退默认，部分字段合并', () => {
   )
   assert.equal(partial.slots.primaryModel, 'deepseek-chat')
   assert.equal(partial.slots.fastModel, defaults.slots.fastModel)
-  assert.equal(partial.cli.length, 13)
+  assert.equal(partial.cli.length, 14)
 })
 
 test('CLI 预览：替换占位符并按权限模式拼标志，无多余空格', () => {
@@ -165,10 +165,10 @@ test('坏条目逐条清洗：null / 缺字段不进状态，槽位与浏览器�
   assert.equal(dirty.browser.cdpPort, defaults.browser.cdpPort)
 })
 
-test('完整厂商目录：14 API / 13 CLI / 3 本地，CLI 带 launchMode', () => {
+test('完整厂商目录：14 API / 14 CLI / 3 本地，CLI 带 launchMode', () => {
   const catalog = createDefaultModelServicesState()
   assert.equal(catalog.api.length, 14)
-  assert.equal(catalog.cli.length, 13)
+  assert.equal(catalog.cli.length, 14)
   assert.equal(catalog.local.length, 3)
   assert.ok(catalog.api.some((item) => item.id === 'opencode-go'))
   assert.ok(catalog.cli.some((item) => item.id === 'cursor'))
@@ -219,7 +219,7 @@ test('老缓存增量合并：保留用户改动，同时补齐新预置厂商',
   })
   const merged = parseModelServicesState(legacy)
   assert.equal(merged.api.length, 14)
-  assert.equal(merged.cli.length, 13)
+  assert.equal(merged.cli.length, 14)
   assert.equal(merged.local.length, 3)
   assert.equal(merged.api.find((item) => item.id === 'deepseek')?.baseUrl, 'https://my-proxy.example/v1')
   assert.equal(merged.api.find((item) => item.id === 'openai')?.name, 'OpenAI')
@@ -285,3 +285,4 @@ test('服务商显示名：目录名优先，未知 id 原样返回', () => {
   assert.equal(providerDisplayName('ollama', state), 'Ollama')
   assert.equal(providerDisplayName('mystery', state), 'mystery')
 })
+

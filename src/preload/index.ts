@@ -56,6 +56,14 @@ import {
   type CliStartRequest,
   type CliStartResultDto,
   type CliStatusDto,
+  ANTIGRAVITY_CHANNELS,
+  type AntigravityAuthConfigRequest,
+  type AntigravityAuthFlowDto,
+  type AntigravityBridge,
+  type AntigravityCreateProfileRequest,
+  type AntigravityEventDto,
+  type AntigravityProfileDto,
+  type AntigravityStatusDto,
   type AgentRunRequest,
   type WorkspaceBridge,
   type WorkspaceFileDto,
@@ -288,8 +296,60 @@ const cli: CliBridge = {
     subscribe(CLI_CHANNELS.event, listener)
 }
 
-const backup: BackupBridge = {
-  exportText: (): Promise<IpcResult<string>> =>
+const antigravity: AntigravityBridge = {
+  status: (): Promise<AntigravityStatusDto> =>
+    ipcRenderer.invoke(ANTIGRAVITY_CHANNELS.status) as Promise<AntigravityStatusDto>,
+  installRuntime: (): Promise<IpcResult<AntigravityStatusDto>> =>
+    ipcRenderer.invoke(ANTIGRAVITY_CHANNELS.installRuntime) as Promise<
+      IpcResult<AntigravityStatusDto>
+    >,
+  setCustomRuntimePath: (path: string | null): Promise<IpcResult<AntigravityStatusDto>> =>
+    ipcRenderer.invoke(ANTIGRAVITY_CHANNELS.setCustomRuntimePath, path) as Promise<
+      IpcResult<AntigravityStatusDto>
+    >,
+  createProfile: (
+    request: AntigravityCreateProfileRequest
+  ): Promise<IpcResult<AntigravityProfileDto>> =>
+    ipcRenderer.invoke(ANTIGRAVITY_CHANNELS.createProfile, request) as Promise<
+      IpcResult<AntigravityProfileDto>
+    >,
+  switchProfile: (profileId: string): Promise<IpcResult<AntigravityStatusDto>> =>
+    ipcRenderer.invoke(ANTIGRAVITY_CHANNELS.switchProfile, profileId) as Promise<
+      IpcResult<AntigravityStatusDto>
+    >,
+  removeProfile: (profileId: string): Promise<IpcResult<AntigravityStatusDto>> =>
+    ipcRenderer.invoke(ANTIGRAVITY_CHANNELS.removeProfile, profileId) as Promise<
+      IpcResult<AntigravityStatusDto>
+    >,
+  saveAuthConfig: (
+    request: AntigravityAuthConfigRequest
+  ): Promise<IpcResult<AntigravityProfileDto>> =>
+    ipcRenderer.invoke(ANTIGRAVITY_CHANNELS.saveAuthConfig, request) as Promise<
+      IpcResult<AntigravityProfileDto>
+    >,
+  startAuth: (profileId: string): Promise<IpcResult<AntigravityAuthFlowDto>> =>
+    ipcRenderer.invoke(ANTIGRAVITY_CHANNELS.startAuth, profileId) as Promise<
+      IpcResult<AntigravityAuthFlowDto>
+    >,
+  submitCallbackUrl: (url: string): Promise<IpcResult<AntigravityAuthFlowDto>> =>
+    ipcRenderer.invoke(ANTIGRAVITY_CHANNELS.submitCallbackUrl, url) as Promise<
+      IpcResult<AntigravityAuthFlowDto>
+    >,
+  reopenAuthUrl: (): Promise<IpcResult<AntigravityAuthFlowDto>> =>
+    ipcRenderer.invoke(ANTIGRAVITY_CHANNELS.reopenAuthUrl) as Promise<
+      IpcResult<AntigravityAuthFlowDto>
+    >,
+  cancelAuth: (): Promise<IpcResult<AntigravityAuthFlowDto>> =>
+    ipcRenderer.invoke(ANTIGRAVITY_CHANNELS.cancelAuth) as Promise<IpcResult<AntigravityAuthFlowDto>>,
+  signOut: (profileId: string): Promise<IpcResult<AntigravityStatusDto>> =>
+    ipcRenderer.invoke(ANTIGRAVITY_CHANNELS.signOut, profileId) as Promise<
+      IpcResult<AntigravityStatusDto>
+    >,
+  onEvent: (listener: (event: AntigravityEventDto) => void): Unsubscribe =>
+    subscribe(ANTIGRAVITY_CHANNELS.event, listener)
+}
+
+const backup: BackupBridge = {  exportText: (): Promise<IpcResult<string>> =>
     ipcRenderer.invoke(BACKUP_CHANNELS.exportText) as Promise<IpcResult<string>>,
   importFile: (mode: RestoreModeDto): Promise<IpcResult<RestoreCountsDto | true>> =>
     ipcRenderer.invoke(BACKUP_CHANNELS.importFile, mode) as Promise<
@@ -333,6 +393,7 @@ const api: PointStudioApi = {
   workspace,
   agent,
   cli,
+  antigravity,
   backup,
   mcp,
   clipboard: clipboardBridge,
