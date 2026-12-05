@@ -7531,7 +7531,38 @@ select:focus {
   color: var(--fg-3);
   font-size: var(--fs-sm);
   line-height: 1.6;
-  white-space: pre-wrap;
+}
+
+/* 展开区里的轻量 Markdown：只补元素级排版，不另起一套字号/颜色阶梯。 */
+.thinking__p {
+  margin: 0 0 var(--sp-1);
+}
+
+.thinking__p:last-child {
+  margin-bottom: 0;
+}
+
+.thinking__list {
+  margin: 0 0 var(--sp-1);
+  padding-left: var(--sp-4);
+}
+
+.thinking__list:last-child {
+  margin-bottom: 0;
+}
+
+.thinking__code {
+  padding: 0 var(--sp-1);
+  border-radius: var(--rad-xs);
+  background: var(--code-bg);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--fg);
+}
+
+.thinking__strong {
+  color: var(--fg-2);
+  font-weight: 600;
 }
 
 /* ── 用户消息原位编辑 ─────────────────────────────────────── */
@@ -9294,107 +9325,6 @@ select:focus {
   inset: 0;
   border-radius: var(--rad-ctl);
   border: 1px solid transparent;
-}
-
-/* ---------------------------------------------------------------- 思考折叠块
-
-   无外框：折叠头是唯一可见的边界，展开区靠左侧 2px 竖线划分「这是过程」。
-   加边框会让每条助手消息都多出一个盒子，长对话里非常吵。 */
-.thinking {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  margin-bottom: var(--sp-2);
-}
-
-.thinking__head {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  align-self: flex-start;
-  max-width: 100%;
-  height: 22px;
-  padding: 0 var(--sp-1);
-  border-radius: var(--rad-xs);
-  font-size: var(--fs-sm);
-  color: var(--text-2);
-  text-align: left;
-}
-
-.thinking__head:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.thinking__caret {
-  flex: none;
-  opacity: 0.7;
-  transition: transform var(--dur-toggle) var(--ease-out);
-}
-
-.thinking__caret.is-open {
-  transform: rotate(180deg);
-}
-
-.thinking__dot.is-live {
-  flex: none;
-  width: 5px;
-  height: 5px;
-  border-radius: var(--rad-pill);
-  background: var(--accent);
-  animation: side-status-pulse var(--dur-pulse) var(--ease-inout) infinite;
-}
-
-.thinking__title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 展开区：左侧 2px 导引竖线，正文右移一点。 */
-.thinking__body {
-  padding-left: var(--sp-3);
-}
-
-.thinking__guide {
-  padding-left: var(--sp-3);
-  border-left: 2px solid var(--border);
-  font-size: var(--fs-sm);
-  color: var(--text-2);
-}
-
-.thinking__p {
-  margin: 0 0 var(--sp-1);
-  line-height: 1.6;
-}
-
-.thinking__p:last-child {
-  margin-bottom: 0;
-}
-
-.thinking__list {
-  margin: 0 0 var(--sp-1);
-  padding-left: var(--sp-4);
-  line-height: 1.6;
-}
-
-.thinking__list:last-child {
-  margin-bottom: 0;
-}
-
-.thinking__code {
-  padding: 0 var(--sp-1);
-  border-radius: var(--rad-xs);
-  background: var(--code-bg);
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  color: var(--text);
-}
-
-.thinking__strong {
-  color: var(--text);
-  font-weight: 600;
 }
 
 /* ---------------------------------------------------------------- 工具调用过程

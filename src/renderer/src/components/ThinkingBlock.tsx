@@ -65,9 +65,7 @@ export default function ThinkingBlock({
       </button>
       {open ? (
         <div className="thinking__body">
-          <div className="thinking__guide">
-            <ThinkingMarkdown source={reasoning} />
-          </div>
+          <ThinkingMarkdown source={reasoning} />
         </div>
       ) : null}
     </div>
