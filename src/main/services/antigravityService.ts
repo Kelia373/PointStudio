@@ -28,6 +28,9 @@ import { AcpClientError, AcpJsonRpcClient, type AcpSpawnOptions } from '../ai/ac
 import {
   ensureBrowserShim,
   BrowserUrlReceiver,
+  drainBrowserInbox,
+  extractAuthUrlFromStderr,
+  extractAuthUrlsFromText,
   isAllowedAuthUrl,
   isLoopbackCallbackUrl,
   type BrowserShimPaths
@@ -140,10 +143,22 @@ export interface AntigravityServiceDeps {
   /** 打开系统浏览器；失败只记日志（界面还有「复制链接」兜底）。 */
   openExternal: (url: string) => Promise<void>
   fetchImpl: typeof fetch
-  /** 起 ACP 子进程（真实实现走 child_process）。 */
-  spawn: (options: AcpSpawnOptions) => AcpJsonRpcClient
+  /**
+   * 起 ACP 子进程（真实实现走 child_process）。
+   *
+   * `hooks` 是「运行时日志」这条通路：官方 `agy_acp_server` 1.5.2 既不发 ACP
+   * 通知、也不 resolve `authenticate`，只把授权链接打在 stderr，所以服务必须
+   * 能读到它，否则界面永远停在「正在启动运行时」。
+   */
+  spawn: (options: AcpSpawnOptions, hooks?: AcpSpawnHooks) => AcpJsonRpcClient
   /** 系统 PATH 探测：返回 `agy` 的绝对路径。 */
   resolveOnPath: (name: string) => string | null
+}
+
+/** 起子进程时额外挂的通路；缺省由装配层转给 `AcpJsonRpcClient`。 */
+export interface AcpSpawnHooks {
+  onStderr?: (line: string) => void
+  onStderrChunk?: (chunk: string) => void
 }
 
 export class AntigravityService {
@@ -512,6 +527,8 @@ export class AntigravityService {
     await mkdir(dirs.config, { recursive: true })
     await mkdir(dirs.data, { recursive: true })
     await mkdir(dirs.cache, { recursive: true })
+    // 运行时的账号根也要先建：不然第一次登录前它自己 mkdir，失败只落在 stderr 里。
+    await mkdir(dirs.geminiHome, { recursive: true })
 
     this.emitStatus()
     return { ok: true, value: this.buildProfileDto(profile, null) }
@@ -695,18 +712,37 @@ export class AntigravityService {
     )
     if (this.receiver?.endpoint) {
       env['POINTSTUDIO_BROWSER_SHIM_ENDPOINT'] = this.receiver.endpoint
-      env['POINTSTUDIO_BROWSER_SHIM_INBOX'] = this.shim?.inboxDir ?? ''
     }
+    // inbox 目录无论回环是否可用都要给：垫片写文件是最后一道兜底。
+    env['POINTSTUDIO_BROWSER_SHIM_INBOX'] = this.shim?.inboxDir ?? ''
 
     const seq = this.flowSeq
+    // stderr 里可能就带着授权链接（官方运行时只打这里），所以两条通路都要接。
+    const handleUrl = (raw: string): void => this.acceptAuthUrl(profile, raw, seq, 'runtime')
     let client: AcpJsonRpcClient
     try {
-      client = this.deps.spawn({
-        command: runtime.executablePath,
-        args: runtime.launchArgs,
-        env,
-        cwd: dirs.root
-      })
+      client = this.deps.spawn(
+        {
+          command: runtime.executablePath,
+          args: runtime.launchArgs,
+          env,
+          cwd: dirs.root
+        },
+        {
+          onStderr: (line) => {
+            const found = extractAuthUrlFromStderr(line)
+            if (found) {
+              handleUrl(found)
+            }
+          },
+          onStderrChunk: (chunk) => {
+            // 整块再扫一次：链接可能被日志前缀切在同一块的中间。
+            for (const found of extractAuthUrlsFromText(chunk)) {
+              handleUrl(found)
+            }
+          }
+        }
+      )
     } catch (error) {
       this.setFlow(
         transitionAuthFlow(
@@ -758,11 +794,57 @@ export class AntigravityService {
   }
 
   /**
+   * 收到授权 URL 的唯一落点：白名单 → 立刻切 `waiting` → 打开系统浏览器。
+   *
+   * 三个来源（回环 POST、垫片 inbox 文件、运行时 stderr）全部走这里，
+   * 免得三处各写一遍、行为慢慢分叉。`seq` 挡住上一次流程的迟到事件。
+   *
+   * `origin` 决定「白名单没过时怎么办」，两个来源的可信度不一样：
+   * - `runtime`：URL 来自我们自己拉起的子进程的 stderr，它给了个非法地址
+   *   说明运行时行为异常，应当明确失败并说清原因。
+   * - `shim`：回环端点是 127.0.0.1 上的普通端口，**本机任何进程都能 POST**。
+   *   在这里让流程失败等于给本机进程一个「一条请求打死别人登录」的开关，
+   *   所以只静默丢弃，不改变状态。
+   */
+  private acceptAuthUrl(
+    profile: StoredProfile,
+    raw: string,
+    seq: number,
+    origin: 'runtime' | 'shim'
+  ): void {
+    if (this.flowSeq !== seq) {
+      return
+    }
+    if (this.flow.phase !== 'starting' && this.flow.phase !== 'waiting') {
+      return
+    }
+    const url = raw.trim()
+    if (!isAllowedAuthUrl(url)) {
+      if (origin === 'runtime') {
+        this.applyFailure(profile, '运行时返回的登录地址不在白名单内，已拒绝打开', true)
+      }
+      return
+    }
+    // 同一个 URL 重复到达（stderr + 垫片 + inbox 三路可能都命中）只处理一次：
+    // 重复 openExternal 会连开好几个浏览器标签。
+    if (this.flow.authUrl === url) {
+      return
+    }
+    this.setFlow(transitionAuthFlow(this.flow, { type: 'auth-url', url }, this.deps.now()))
+    void this.deps.openExternal(url).catch(() => undefined)
+  }
+
+  /**
    * 后台推进 `authenticate`。
    *
    * 三条收尾路径都要判 `flowSeq` 与「流程是否仍活跃」：
    * 用户可能已经点了取消、或者超时定时器已经把它判成 expired——
    * 这时迟到的响应不能把状态改回去。
+   *
+   * `authenticate` 是**长耗时阻塞 RPC**：运行时唤起 `BROWSER <authUrl>` 后，
+   * 要一直等到用户在浏览器完成 Google OAuth 才 resolve。所以调用点绝不 await，
+   * 否则渲染层的 IPC 被挂死（按钮永远「登录中」），默认 15 秒超时还会在用户
+   * 刚输完密码时把请求杀掉。这里只负责把最终结果折成状态。
    */
   private async runAuthenticate(
     profile: StoredProfile,
@@ -795,10 +877,7 @@ export class AntigravityService {
 
       // 有些实现把 URL 放在 resolve 结果里（而不是通知）：补一次「打开浏览器」。
       if (authUrl && this.flow.authUrl === null) {
-        if (isAllowedAuthUrl(authUrl)) {
-          this.setFlow(transitionAuthFlow(this.flow, { type: 'auth-url', url: authUrl }, this.deps.now()))
-          void this.deps.openExternal(authUrl).catch(() => undefined)
-        }
+        this.acceptAuthUrl(profile, authUrl, seq, 'runtime')
         // 只拿到 URL 说明握手还没完，等回调 / 通知，不在这里判成功。
         return
       }
@@ -885,13 +964,8 @@ export class AntigravityService {
 
     const authUrl = pickAuthUrl(params)
     if (authUrl && this.flow.authUrl === null) {
-      if (!isAllowedAuthUrl(authUrl)) {
-        // 运行时给了奇怪的协议（file: / 任意 http 主机）：拒掉并说清原因。
-        this.applyFailure(profile, '运行时返回的登录地址不在白名单内，已拒绝打开', true)
-        return
-      }
-      this.setFlow(transitionAuthFlow(this.flow, { type: 'auth-url', url: authUrl }, this.deps.now()))
-      void this.deps.openExternal(authUrl).catch(() => undefined)
+      // seq 用 0 会让 acceptAuthUrl 拒掉；这里直接用当前序号。
+      this.acceptAuthUrl(profile, authUrl, this.flowSeq, 'runtime')
       return
     }
 
@@ -1127,14 +1201,14 @@ export class AntigravityService {
     if (!this.receiver) {
       const receiver = new BrowserUrlReceiver({
         onUrl: (url) => {
-          if (!isAllowedAuthUrl(url)) {
-            return
+          // 必须走和 stderr / inbox 同一个落点：白名单、seq 守门与「同一 URL 只开一次」
+          // 都在 acceptAuthUrl 里。这里自己再写一遍就会漏掉去重——
+          // 运行时先把链接打在 stderr、几十毫秒后垫片的 POST 才到时，
+          // 用户会看到两个一模一样的浏览器标签页。
+          const profile = this.activeProfile()
+          if (profile) {
+            this.acceptAuthUrl(profile, url, this.flowSeq, 'shim')
           }
-          if (this.flow.phase !== 'starting' && this.flow.phase !== 'waiting') {
-            return
-          }
-          this.setFlow(transitionAuthFlow(this.flow, { type: 'auth-url', url }, this.deps.now()))
-          void this.deps.openExternal(url).catch(() => undefined)
         },
         onError: () => undefined
       })
@@ -1146,14 +1220,57 @@ export class AntigravityService {
   private startFlowTimer(): void {
     this.stopFlowTimer()
     this.flowTimer = setInterval(() => {
-      if (isAuthFlowExpired(this.flow, Date.now(), AUTH_FLOW_TIMEOUT_MS)) {
+      // 每一拍都先 drain 垫片的 inbox：回环 HTTP 失败时 URL 只落在文件里，
+      // 不主动读就等于那条兜底通路完全没有。
+      void this.drainInboxOnce()
+      // 超时判定必须和 `flow.startedAt` 用同一个时钟源：两处各取一个
+      // （deps.now() 与 Date.now()）会在时钟漂移或测试注入固定时间时
+      // 判出「刚开始就过期」——用户看到的是登录按钮一闪就变「等待超时」。
+      if (isAuthFlowExpired(this.flow, this.nowMs(), AUTH_FLOW_TIMEOUT_MS)) {
         this.stopFlowTimer()
         this.teardownClient()
         this.setFlow(transitionAuthFlow(this.flow, { type: 'expired' }, this.deps.now()))
       }
-    }, 5_000)
+    }, 1_000)
     // Node 的定时器默认会吊住进程；退出不该被它拖住。
     this.flowTimer.unref?.()
+  }
+
+  /** `deps.now()` 的毫秒值；注入的时钟坏了就退回真实时间，不抛。 */
+  private nowMs(): number {
+    const parsed = Date.parse(this.deps.now())
+    return Number.isNaN(parsed) ? Date.now() : parsed
+  }
+
+  /**
+   * 读一次 inbox。
+   *
+   * 轮询而不是 `fs.watch`：垫片是「写完就退出」的一次性进程，
+   * Windows 上的 watch 对短命文件经常丢事件，轮询在这里更可靠（一个目录、1 秒一次）。
+   */
+  private async drainInboxOnce(): Promise<void> {
+    const inbox = this.shim?.inboxDir
+    if (!inbox) {
+      return
+    }
+    const profile = this.activeProfile()
+    if (!profile) {
+      return
+    }
+    const seq = this.flowSeq
+    for (const url of await drainBrowserInbox(inbox)) {
+      this.acceptAuthUrl(profile, url, seq, 'shim')
+    }
+  }
+
+  private activeProfile(): StoredProfile | null {
+    if (!this.config) {
+      return null
+    }
+    // 以**正在登录的那个** Profile 为准：切换账号被禁止时两者一致，
+    // 但不一致时（手动改过 config.json）错误信息要归到真正在登录的账号上。
+    const id = this.flow.profileId ?? this.config.activeProfileId
+    return this.config.profiles.find((item) => item.id === id) ?? null
   }
 
   private stopFlowTimer(): void {

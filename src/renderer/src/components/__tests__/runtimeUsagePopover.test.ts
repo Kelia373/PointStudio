@@ -217,11 +217,19 @@ test('点击外部与 Escape 同时关闭浮层，且监听器会被注销', () 
   assert.match(statusbar, /window\.removeEventListener\('keydown', onKeyDown\)/, '必须注销 keydown 监听')
 })
 
-test('两个底部入口分别跳 usage 与 model-services', () => {
+test('两个底部入口分别跳 usage 与 provider-accounts', () => {
   assert.match(popover, /onOpenSettings\('usage'\)/, '「使用详情与历史」必须跳到 usage')
-  assert.match(popover, /onOpenSettings\('model-services'\)/, '「管理账户与 API Key...」必须跳到 model-services')
+  assert.match(
+    popover,
+    /onOpenSettings\('provider-accounts'\)/,
+    '「管理账户与 API Key...」必须跳到 provider-accounts'
+  )
   // 设置按钮同样有明确目标，不是无参调用
-  assert.match(statusbar, /onOpenSettings\('model-services'\)/, '底栏「设置」必须落到模型服务页')
+  assert.match(
+    statusbar,
+    /onOpenSettings\('provider-accounts'\)/,
+    '底栏「设置」必须落到 AI 提供商账户页'
+  )
 })
 
 // ---------------------------------------------------------------- 零假数据

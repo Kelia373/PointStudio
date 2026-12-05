@@ -499,7 +499,7 @@ export default function RuntimeUsagePopover({
           <button
             className="rt-link-row"
             type="button"
-            onClick={() => onOpenSettings('model-services')}
+            onClick={() => onOpenSettings('provider-accounts')}
           >
             <span className="rt-link-left">
               <Icon name="lock" size={13} />

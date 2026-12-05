@@ -242,7 +242,7 @@ export default function GlobalStatusBar({
           className="sb-footer-btn"
           type="button"
           title="设置：模型服务、用量与外观"
-          onClick={() => onOpenSettings('model-services')}
+          onClick={() => onOpenSettings('provider-accounts')}
         >
           <Icon name="settings" size={13} />
           <span>设置</span>

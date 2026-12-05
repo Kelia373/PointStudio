@@ -1,4 +1,13 @@
 // lib/settingsNav —— 全局设置的一级分组与二级模块元数据（纯数据 + 纯查询）。
+//
+// 结构对齐 Orca：`AI Agent` 组收敛成「代理」+「AI 提供商账户」两块，
+// 其余（路由 / MCP / Skills / 记忆 / 用量）保持原有位置。
+//
+// 为什么删掉 `default-models` / `model-services` / `local-models` 三个旧页：
+// 它们的真实内容（各家账号、Key、模型、本地运行时）本来就是同一件事的三种切法，
+// 三页各写一套表单的结果是「同一个 Key 在三个地方都能改」，且旧页里有 13 个
+// 根本没接主进程的假 CLI、四槽位占位下拉和一个不起作用的「聊天 | CLI」开关。
+// 收敛到「AI 提供商账户」一页后，每个入口都对应真实 IPC。
 export type SettingsGroupId =
   | 'ai-agent'
   | 'basic'
@@ -8,9 +17,8 @@ export type SettingsGroupId =
   | 'privacy-security'
 
 export type SettingsSectionId =
-  | 'default-models'
-  | 'model-services'
-  | 'local-models'
+  | 'agents'
+  | 'provider-accounts'
   | 'routing'
   | 'mcp'
   | 'skills'
@@ -33,6 +41,22 @@ export type SettingsSectionId =
   | 'credentials'
   | 'data-backup'
 
+/**
+ * 已下线页面的兼容映射。
+ *
+ * 底边栏「管理账户与 API Key…」、运行时用量浮层的卡片、以及用户浏览器的
+ * 历史 localStorage 里都可能还留着旧 id。**不能让它断链**：查表时先过这张表，
+ * 再不行才回退到默认页。
+ *
+ * 为什么这些旧 id 一律导向 `provider-accounts`：它们原来的内容（默认模型槽位、
+ * 模型服务、本地模型）现在已经全部收进「AI 提供商账户」。
+ */
+export const LEGACY_SECTION_ALIASES: Readonly<Record<string, SettingsSectionId>> = {
+  'default-models': 'provider-accounts',
+  'model-services': 'provider-accounts',
+  'local-models': 'provider-accounts'
+}
+
 export interface SettingsSectionMeta {
   id: SettingsSectionId
   groupId: SettingsGroupId
@@ -47,7 +71,7 @@ export interface SettingsGroupMeta {
   sections: SettingsSectionMeta[]
 }
 
-export const DEFAULT_SETTINGS_SECTION: SettingsSectionId = 'model-services'
+export const DEFAULT_SETTINGS_SECTION: SettingsSectionId = 'provider-accounts'
 
 function section(
   groupId: SettingsGroupId,
@@ -64,9 +88,8 @@ export const SETTINGS_GROUPS: readonly SettingsGroupMeta[] = [
     order: 1,
     label: 'AI Agent',
     sections: [
-      section('ai-agent', 'default-models', '默认模型', '主对话 / 快反 / 规划 / 向量四个槽位'),
-      section('ai-agent', 'model-services', '模型服务', '直连 API 与 CLI 智能体引擎双轨接入'),
-      section('ai-agent', 'local-models', '本地模型', 'Ollama 与 LM Studio 本地运行时'),
+      section('ai-agent', 'agents', '代理', '管理外部智能体运行时'),
+      section('ai-agent', 'provider-accounts', 'AI 提供商账户', '统一管理 OAuth 订阅账号、API Key 与本地模型'),
       section('ai-agent', 'routing', '路由编排', '协同路由与升级阶梯'),
       section('ai-agent', 'mcp', 'MCP', '外部工具服务连接'),
       section('ai-agent', 'skills', 'Skills', '可复用的 Agent 技能'),
@@ -134,9 +157,23 @@ for (const group of SETTINGS_GROUPS) {
   }
 }
 
+/** 把「可能是旧 id / 可能乱写」的入参归一成一个真实存在的二级页 id。 */
+export function normalizeSettingsSectionId(id: string | null | undefined): SettingsSectionId {
+  if (!id) {
+    return DEFAULT_SETTINGS_SECTION
+  }
+  if (SECTION_INDEX.has(id as SettingsSectionId)) {
+    return id as SettingsSectionId
+  }
+  const alias = LEGACY_SECTION_ALIASES[id]
+  if (alias) {
+    return alias
+  }
+  return DEFAULT_SETTINGS_SECTION
+}
+
 export function findSettingsSection(id: string | null | undefined): SettingsSectionMeta {
-  const found = id ? SECTION_INDEX.get(id as SettingsSectionId) : undefined
-  return found ?? SECTION_INDEX.get(DEFAULT_SETTINGS_SECTION)!
+  return SECTION_INDEX.get(normalizeSettingsSectionId(id))!
 }
 
 /**

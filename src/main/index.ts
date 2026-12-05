@@ -519,14 +519,18 @@ void app.whenReady().then(async () => {
     },
     openExternal: (url) => shell.openExternal(url),
     fetchImpl: fetch,
-    spawn: (options) =>
+    spawn: (options, hooks) =>
       new AcpJsonRpcClient({
         spawnOptions: {
           command: options.command,
           args: options.args,
           cwd: options.cwd,
           env: options.env
-        }
+        },
+        // 运行时把授权链接只打在 stderr：这条通路断了，界面就永远卡在
+        // 「正在启动运行时」——接口本身允许空，但装配层必须接上。
+        ...(hooks?.onStderr ? { onStderr: hooks.onStderr } : {}),
+        ...(hooks?.onStderrChunk ? { onStderrChunk: hooks.onStderrChunk } : {})
       }),
     resolveOnPath: (name) => resolvePathRuntime(name, process.platform, process.env)
   })

@@ -2260,7 +2260,7 @@ export default function ChatPanel() {
               topOption={{ value: AUTO_ROUTE_MODEL, label: '🐼 Auto · 协同路由' }}
               compact
               onChange={(selection) => void applyComposerSelection(selection)}
-              onOpenSettings={() => setSettingsSection('model-services')}
+              onOpenSettings={() => setSettingsSection('provider-accounts')}
             />
           ),
           mentionCandidates: composerModelPolicy.mode === 'locked-group' ? mentionCandidates : [],
@@ -2517,7 +2517,7 @@ export default function ChatPanel() {
       <GlobalStatusBar
         sessionCount={conversations.length}
         appVersion={`Electron ${window.pointstudio.electronVersion}`}
-        onOpenSettings={(section) => setSettingsSection(section ?? 'model-services')}
+        onOpenSettings={(section) => setSettingsSection(section ?? 'provider-accounts')}
       />
 
       {/* ---- 以下为覆盖层，不参与三栏布局 ---- */}

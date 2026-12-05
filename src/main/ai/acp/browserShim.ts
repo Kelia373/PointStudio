@@ -7,15 +7,29 @@
 // 做法：生成一个极小的垫片脚本，把 URL 写回本地回环端点（失败则写事件文件），
 // 自己立刻 exit 0。主进程收到后再决定怎么处理。
 //
-// 两条约束：
-// 1. **不依赖外部 node**：垫片用 `ELECTRON_RUN_AS_NODE=1` 跑当前 Electron 二进制，
+// 三条约束（每一条都对应一次真实踩坑）：
+// 1. **垫片必须是 CommonJS**：`.mjs` 会被按 ESM 解析，`require` 直接
+//    `ReferenceError`，垫片 100% 起不来（登录卡死的第一个真因）。
+// 2. **Windows 的 BROWSER 不能是 `.cmd`**：Python 的 `webbrowser` 对 `.cmd`
+//    走 `cmd.exe /c`，而 `list2cmdline` 只给「含空格」的参数加引号——OAuth URL
+//    没有空格，里面的 `&` 就被 cmd 当成命令分隔符切开，运行时只能拿到
+//    `...?response_type=code` 这一截（第二个真因）。
+//    所以 BROWSER 写成「exe + 脚本 + %s」：`webbrowser` 会走
+//    `Popen([exe, script, url])` 直传 argv，`&` 只是普通字符。
+// 3. **不依赖外部 node**：垫片用 `ELECTRON_RUN_AS_NODE=1` 跑当前 Electron 二进制，
 //    用户机器上没有装 Node 也能用。
-// 2. **垫片只允许被登录流程调用**：URL 必须过白名单（https / 本机回环），
-//    否则等于把任意 URL 交给系统浏览器——那是一个可被利用的跳板。
-import { chmod, mkdir, writeFile } from 'node:fs/promises'
+//
+// URL 白名单在服务层，不在这里：垫片只负责把字符串送回来。
+import { chmod, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
+
+/** 垫片脚本文件名。**必须**是 `.cjs`，见文件头第 1 条。 */
+export const SHIM_SCRIPT_NAME = 'browser-shim.cjs'
+
+/** 旧版（ESM，秒崩）文件名。生成新垫片时顺手清掉，免得留个坏文件误导排查。 */
+export const LEGACY_SHIM_SCRIPT_NAME = 'browser-shim.mjs'
 
 /** 垫片脚本内容；刻意不用任何 npm 包，只碰 node 内置。 */
 export function buildShimScriptSource(): string {
@@ -35,9 +49,8 @@ const endpoint = process.env.POINTSTUDIO_BROWSER_SHIM_ENDPOINT || ''
 const inbox = process.env.POINTSTUDIO_BROWSER_SHIM_INBOX || ''
 const payload = JSON.stringify({ url })
 
-function writeInbox(callback) {
+function writeInbox() {
   if (!inbox) {
-    callback()
     return
   }
   try {
@@ -47,62 +60,91 @@ function writeInbox(callback) {
   } catch {
     // 写不进事件文件也不该让登录失败：主进程还有超时兜底。
   }
-  callback()
 }
 
 if (!endpoint) {
-  writeInbox(() => process.exit(0))
-} else {
-  let target
-  try {
-    target = new URL(endpoint)
-  } catch {
-    writeInbox(() => process.exit(0))
-    target = null
-  }
-  if (!target) {
-    // 已在上面收尾。
-  } else {
-    const request = http.request(
-      {
-        host: target.hostname,
-        port: target.port,
-        path: '/browser',
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) },
-        timeout: 1500
-      },
-      (response) => {
-        response.resume()
-        response.on('end', () => process.exit(0))
-      }
-    )
-    request.on('error', () => writeInbox(() => process.exit(0)))
-    request.on('timeout', () => {
-      request.destroy()
-      writeInbox(() => process.exit(0))
-    })
-    request.end(payload)
-  }
+  writeInbox()
+  process.exit(0)
 }
+
+let target
+try {
+  target = new URL(endpoint)
+} catch {
+  writeInbox()
+  process.exit(0)
+}
+
+const request = http.request(
+  {
+    host: target.hostname,
+    port: target.port,
+    path: '/browser',
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) },
+    timeout: 1500
+  },
+  (response) => {
+    response.resume()
+    response.on('end', () => process.exit(0))
+  }
+)
+request.on('error', () => {
+  writeInbox()
+  process.exit(0)
+})
+request.on('timeout', () => {
+  request.destroy()
+  writeInbox()
+  process.exit(0)
+})
+request.end(payload)
 `
 }
 
-/** Windows 包装器：.cmd 只是转手；真正的逻辑在 .mjs 里。 */
+/**
+ * Windows 包装器：给**会自己解析引号**的调用方用（cmd、PowerShell、手敲）。
+ *
+ * `%*` 会把参数原样拼回命令行，URL 里的 `&` 就又交给 cmd 了；
+ * `"%~1"` 把第一个参数剥掉外层引号再重新加引号，`&` 变成引号内字符。
+ * 注意：这条路径**救不了** Python 的 `webbrowser`——它压根不给 URL 加引号，
+ * 截断发生在这个 .cmd 被执行之前。所以 BROWSER 不指向它，见 `buildBrowserCommand`。
+ */
 export function buildWindowsWrapper(execPath: string, scriptPath: string): string {
-  return `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${execPath}" "${scriptPath}" %*\r\n`
+  return `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${execPath}" "${scriptPath}" "%~1"\r\n`
 }
 
-/** Unix 包装器：0o700，只有本人可执行。 */
+/** Unix 包装器：0o700，只有本人可执行。`"$@"` 天然保留 `&`。 */
 export function buildUnixWrapper(execPath: string, scriptPath: string): string {
   return `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec "${execPath}" "${scriptPath}" "$@"\n`
+}
+
+/**
+ * 写进 `BROWSER` 环境变量的值。
+ *
+ * - Windows：`"<exe>" "<script>" %s`。Python 的 `webbrowser` 会 `shlex.split`
+ *   成 `[exe, script, '%s']`，再把 `%s` 换成 URL 走 `Popen(list)` —— 不经 shell，
+ *   `&` 与空格都只是一个普通字符。这是真机验证过的唯一稳定形态。
+ * - 其它平台：指向 `.sh`，靠 shebang + `"$@"` 保参数。
+ */
+export function buildBrowserCommand(
+  platform: NodeJS.Platform,
+  execPath: string,
+  scriptPath: string
+): string {
+  if (platform === 'win32') {
+    return `"${execPath}" "${scriptPath}" %s`
+  }
+  return scriptPath
 }
 
 export interface BrowserShimPaths {
   /** 生成目录，便于展示与清理。 */
   dir: string
   script: string
-  /** 写进 BROWSER 的那个路径：Windows 是 .cmd，其余是 .sh。 */
+  /** 包装器文件（Windows `.cmd` / 其余 `.sh`）；给会自己加引号的调用方用。 */
+  wrapper: string
+  /** 原样写进 `BROWSER` 的值：Windows 是带 `%s` 的命令行，其余是脚本路径。 */
   command: string
   inboxDir: string
 }
@@ -122,20 +164,24 @@ export async function ensureBrowserShim(
 ): Promise<BrowserShimPaths> {
   const dir = join(userDataDir, 'antigravity', 'shims')
   const inboxDir = join(dir, 'inbox')
-  const script = join(dir, 'browser-shim.mjs')
+  const script = join(dir, SHIM_SCRIPT_NAME)
   await mkdir(inboxDir, { recursive: true })
   await writeFile(script, buildShimScriptSource(), { encoding: 'utf8', mode: 0o600 })
+  // 旧版 ESM 垫片是「登录卡死」的真因之一，留着只会让下一次排查看错文件。
+  await rm(join(dir, LEGACY_SHIM_SCRIPT_NAME), { force: true })
+
+  const command = buildBrowserCommand(deps.platform, deps.execPath, script)
 
   if (deps.platform === 'win32') {
-    const command = join(dir, 'browser-shim.cmd')
-    await writeFile(command, buildWindowsWrapper(deps.execPath, script), 'utf8')
-    return { dir, script, command, inboxDir }
+    const wrapper = join(dir, 'browser-shim.cmd')
+    await writeFile(wrapper, buildWindowsWrapper(deps.execPath, script), 'utf8')
+    return { dir, script, wrapper, command, inboxDir }
   }
 
-  const command = join(dir, 'browser-shim.sh')
-  await writeFile(command, buildUnixWrapper(deps.execPath, script), 'utf8')
-  await chmod(command, 0o700)
-  return { dir, script, command, inboxDir }
+  const wrapper = join(dir, 'browser-shim.sh')
+  await writeFile(wrapper, buildUnixWrapper(deps.execPath, script), 'utf8')
+  await chmod(wrapper, 0o700)
+  return { dir, script, wrapper, command, inboxDir }
 }
 
 // ---------------------------------------------------------------- URL 白名单
@@ -177,6 +223,88 @@ export function isLoopbackCallbackUrl(raw: string): boolean {
     return false
   }
   return url.port !== '' && Number(url.port) > 0
+}
+
+// ---------------------------------------------------------------- stderr / inbox 兜底
+
+/**
+ * 从运行时 stderr 这一类「纯文本日志」里抠出授权链接。
+ *
+ * 为什么必需（不是「可选兜底」）：官方 `agy_acp_server` 1.5.2 实测**不通过
+ * ACP 通知推 URL，也不 resolve `authenticate`**，它只往 stderr 打一行：
+ *
+ *   `Open the following link to authenticate the ACP server: https://accounts.google.com/...`
+ *
+ * 不读 stderr 就等于永远拿不到 URL——即使垫片完全正常，界面也会一直卡在
+ * 「正在启动运行时」。白名单在这里就要过：调用方拿到的是「可以打开」的地址。
+ */
+export function extractAuthUrlFromStderr(text: string): string | null {
+  return extractAuthUrlsFromText(text)[0] ?? null
+}
+
+/**
+ * 从任意一段文本里取出**所有**通过白名单的 URL。
+ *
+ * 按块扫比按行扫更不容易漏：运行时可能把日志前缀和 URL 拼在同一块里，
+ * 也可能一行里同时出现回调地址与授权地址。调用方自己去重。
+ */
+export function extractAuthUrlsFromText(text: string): string[] {
+  if (text === '') {
+    return []
+  }
+  // URL 到空白 / 引号 / 尖括号为止；OAuth 链接里不会有这些字符。
+  const matches = text.match(/https?:\/\/[^\s"'<>]+/g)
+  if (!matches) {
+    return []
+  }
+  const seen = new Set<string>()
+  const urls: string[] = []
+  for (const candidate of matches) {
+    // 去掉运行时日志偶尔会带上的句尾标点。
+    const trimmed = candidate.replace(/[.,;)\]]+$/, '')
+    if (seen.has(trimmed) || !isAllowedAuthUrl(trimmed)) {
+      continue
+    }
+    seen.add(trimmed)
+    urls.push(trimmed)
+  }
+  return urls
+}
+
+/**
+ * drain 事件目录：把垫片写下的所有 JSON 读出来并删除。
+ *
+ * 为什么要有它：回环 HTTP 可能失败（端口还没起、杀软拦本地连接、
+ * 用户改了代理），那时垫片只能落文件。只写不读等于白写。
+ * 单次调用即清空，避免文件无限堆积。
+ */
+export async function drainBrowserInbox(inboxDir: string): Promise<string[]> {
+  let entries: string[]
+  try {
+    entries = await readdir(inboxDir)
+  } catch {
+    return []
+  }
+  const urls: string[] = []
+  for (const name of entries) {
+    if (!name.endsWith('.json')) {
+      continue
+    }
+    const file = join(inboxDir, name)
+    try {
+      const parsed: unknown = JSON.parse(await readFile(file, 'utf8'))
+      if (typeof parsed === 'object' && parsed !== null) {
+        const url = (parsed as Record<string, unknown>)['url']
+        if (typeof url === 'string' && url !== '') {
+          urls.push(url)
+        }
+      }
+    } catch {
+      // 半截文件（垫片还在写）或手改坏了：删掉，下一拍还会再写一份。
+    }
+    await rm(file, { force: true })
+  }
+  return urls
 }
 
 // ---------------------------------------------------------------- 回环接收端
