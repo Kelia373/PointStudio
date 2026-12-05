@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { reduceAgentEvent, type PlanRunState } from '../planRunState.ts'
-import type { AgentEventDto, PlanViewDto } from '../../../../shared/types/ipc.ts'
+import type { AgentEventDto, PlanViewDto, ToolCallTraceDto } from '../../../../shared/types/ipc.ts'
 
 function plan(goal: string): PlanViewDto {
   return {
@@ -106,4 +106,67 @@ test('done 的 reason 会被保留：E_WORKSPACE_REQUIRED 供界面渲染引导�
   })
   assert.equal(next?.status, 'stopped')
   assert.equal(next?.reason, 'E_WORKSPACE_REQUIRED')
+})
+
+// ---------------------------------------------------------------- 工具调用轨迹
+
+function trace(id: string, overrides: Partial<ToolCallTraceDto> = {}): ToolCallTraceDto {
+  return { id, name: 'read_text_file', status: 'running', ...overrides }
+}
+
+test('工具调用：start 新增一行，done 按同一 id 原地更新（不追加第二行）', () => {
+  const started = reduceAgentEvent(idle, {
+    type: 'tool-start',
+    toolCall: trace('1:0', { target: 'a.ts' })
+  })
+  assert.equal(started?.toolCalls?.length, 1)
+  assert.equal(started?.toolCalls?.[0].status, 'running')
+
+  const done = reduceAgentEvent(started, {
+    type: 'tool-done',
+    toolCall: trace('1:0', { target: 'a.ts', status: 'success', durationMs: 12 })
+  })
+  assert.equal(done?.toolCalls?.length, 1, '同一次调用不该出现两行')
+  assert.equal(done?.toolCalls?.[0].status, 'success')
+  assert.equal(done?.toolCalls?.[0].durationMs, 12)
+})
+
+test('工具调用：失败收尾写 failed，并带上错误码', () => {
+  const started = reduceAgentEvent(idle, { type: 'tool-start', toolCall: trace('1:0') })
+  const failed = reduceAgentEvent(started, {
+    type: 'tool-done',
+    toolCall: trace('1:0', { status: 'failed', error: 'E_TOOL_FAILED', durationMs: 5 })
+  })
+  assert.equal(failed?.toolCalls?.[0].status, 'failed')
+  assert.equal(failed?.toolCalls?.[0].error, 'E_TOOL_FAILED')
+})
+
+test('工具调用：多次调用按发生顺序排列', () => {
+  let state: PlanRunState | null = reduceAgentEvent(idle, {
+    type: 'tool-start',
+    toolCall: trace('1:0')
+  })
+  state = reduceAgentEvent(state, { type: 'tool-start', toolCall: trace('2:1') })
+  state = reduceAgentEvent(state, { type: 'tool-start', toolCall: trace('3:2') })
+  assert.deepEqual(
+    state?.toolCalls?.map((item) => item.id),
+    ['1:0', '2:1', '3:2']
+  )
+})
+
+test('工具调用：done 事件带全量轨迹时以它为准（落盘回放口径）', () => {
+  const started = reduceAgentEvent(idle, { type: 'tool-start', toolCall: trace('1:0') })
+  const done = reduceAgentEvent(started, {
+    type: 'done',
+    status: 'completed',
+    plan: plan('完了'),
+    toolCalls: [trace('1:0', { status: 'success', durationMs: 8 })]
+  })
+  assert.equal(done?.toolCalls?.length, 1)
+  assert.equal(done?.toolCalls?.[0].status, 'success')
+})
+
+test('工具调用：没有轨迹时保持 undefined，不伪造空数组假通过', () => {
+  const next = reduceAgentEvent(idle, { type: 'plan', plan: plan('无工具') })
+  assert.equal(next?.toolCalls, undefined)
 })
