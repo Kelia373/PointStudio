@@ -9,6 +9,7 @@ import { useState } from 'react'
 
 import type { ToolCallTraceDto } from '../../../shared/types/ipc.ts'
 import Icon, { type IconName } from './Icon'
+import { formatToolDuration } from '../lib/durationText'
 
 /**
  * 工具名 → 语义图标。
@@ -77,7 +78,7 @@ function ToolCallRow({ call }: { call: ToolCallTraceDto }) {
           </span>
         ) : null}
         {typeof call.durationMs === 'number' ? (
-          <span className="toolcall__duration">{formatDuration(call.durationMs)}</span>
+          <span className="toolcall__duration">{formatToolDuration(call.durationMs)}</span>
         ) : null}
         <span className="toolcall__status">
           {/* 运行中给脉冲点，结束给实心语义点。 */}
@@ -101,15 +102,3 @@ function ToolCallRow({ call }: { call: ToolCallTraceDto }) {
   )
 }
 
-/** 毫秒 → `0.4s` / `12s` / `1m05s`；只做展示，不参与任何计算。 */
-function formatDuration(ms: number): string {
-  if (ms < 1_000) {
-    return `${(ms / 1_000).toFixed(1)}s`
-  }
-  if (ms < 60_000) {
-    return `${Math.round(ms / 1_000)}s`
-  }
-  const minutes = Math.floor(ms / 60_000)
-  const seconds = Math.round((ms % 60_000) / 1_000)
-  return `${minutes}m${String(seconds).padStart(2, '0')}s`
-}

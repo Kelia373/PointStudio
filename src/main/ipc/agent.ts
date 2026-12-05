@@ -130,6 +130,8 @@ export function registerAgentIpc(options: AgentIpcOptions): void {
                 confirmedStepIds: execOptions.confirmedStepIds,
                 permissionMode: mode,
                 onToolCall: recordToolCall,
+                // 重规划后新计划的步骤 id 会从 1 重新递增，加轮次前缀避免轨迹撞 id。
+                ...(execOptions.round === undefined ? {} : { traceIdPrefix: `r${execOptions.round}-` }),
                 onStepChange: (current) => emit({ type: 'step', plan: toDto(current, mode) })
               }),
             replan: (request_) =>

@@ -16,6 +16,10 @@ import type {
 } from '../../../shared/types/ipc.ts'
 import { computeGroupBenchStatus } from './agentGroups.ts'
 import { computeAgentBenchStatus } from './dispatchFilter.ts'
+import { formatRelativeAge } from './durationText.ts'
+
+// 对外仍然从这里导出，实现只有 lib/durationText 一份。
+export { formatRelativeAge }
 
 /** 一行的右侧状态：只有「需要人注意」的才给胶囊，其余给极淡的时间/计数。 */
 export type BenchRowTone = 'working' | 'waiting' | 'error' | 'idle' | 'disabled'
@@ -64,37 +68,6 @@ export function benchBadge(tone: BenchRowTone): string | null {
   return null
 }
 
-/**
- * 最近活跃时间 → `2m` / `5h` / `3d`。
- *
- * 只做粗粒度：列表里精确到秒没有意义，反而让眼睛一直去读。
- * 时间不可解析或来自未来时返回 null（不显示），绝不编一个数字。
- */
-export function formatRelativeAge(iso: string | null | undefined, nowMs: number): string | null {
-  if (!iso) {
-    return null
-  }
-  const at = Date.parse(iso)
-  if (Number.isNaN(at)) {
-    return null
-  }
-  const diff = nowMs - at
-  if (diff < 0) {
-    return null
-  }
-  const minutes = Math.floor(diff / 60_000)
-  if (minutes < 1) {
-    return 'now'
-  }
-  if (minutes < 60) {
-    return `${minutes}m`
-  }
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) {
-    return `${hours}h`
-  }
-  return `${Math.floor(hours / 24)}d`
-}
 
 /** 会话的「最近活跃」取 createdAt / updatedAt 里能解析出的更晚者。 */
 function latestActivityOf(conversations: readonly ConversationDto[]): string | null {

@@ -54,6 +54,14 @@ export interface ExecuteOptions {
    */
   onToolCall?: (event: { phase: 'start' | 'done'; trace: ToolCallTraceDto }) => void
   /**
+   * 轨迹 id 的前缀，用于区分「同一轮目标里的第几次计划」。
+   *
+   * runGoal 失败重规划时会对新计划再调一次 executePlan；新计划的步骤 id
+   * 又是从 1 重新递增的。前缀（例如 `r2-`）保证两轮的轨迹 id 不会撞，
+   * 否则渲染层按 id 原地更新会把上一轮的记录覆盖掉。
+   */
+  traceIdPrefix?: string
+  /**
    * 当前会话是否绑定了有效工作区。
    * 缺省 `true`：兼容既有调用方与单测，不引入行为变化。
    */
@@ -97,6 +105,20 @@ export async function executePlan(plan: Plan, options: ExecuteOptions): Promise<
   const stepResults: StepOutcome[] = []
   const failureMode = options.onFailure ?? 'stop'
 
+  /**
+   * 轨迹 id 的唯一来源。
+   *
+   * 不能只拼「步骤 id + 本数组长度」：重规划后 `stepResults` 是新数组，
+   * 而 `createPlan` 的步骤 id 又是从 1 递增的——第二轮会再次算出 `1:0`，
+   * 与第一轮撞车，ipc 层按 id 覆盖，用户看到的是「少了一次工具调用」。
+   *
+   * 所以这里用「调用方给的轮次前缀 + 本实例内自增序号」：
+   * 同一份 executor 实例内序号单调递增，天然不重复；轮次前缀保证跨 plan
+   * 重跑（runGoal 的 replan）也不撞。
+   */
+  const tracePrefix = options.traceIdPrefix ?? ''
+  let traceSeq = 0
+
   for (const planned of plan.steps) {
     if (planned.tool === null) {
       current = markStep(current, planned.id, 'skipped')
@@ -108,8 +130,9 @@ export async function executePlan(plan: Plan, options: ExecuteOptions): Promise<
     current = markStep(current, planned.id, 'running')
     options.onStepChange?.(current)
 
-    // 轨迹 id 用「步骤 id + 第几次尝试」，重跑同一计划时不会串上上一次的记录。
-    const traceId = `${planned.id}:${stepResults.length}`
+    // 轨迹 id：轮次前缀 + 本实例内单调递增序号 + 步骤 id（便于排查是哪一步）。
+    traceSeq += 1
+    const traceId = `${tracePrefix}${traceSeq}:${planned.id}`
     const startTrace: ToolCallTraceDto = sanitizeTrace({
       id: traceId,
       name: planned.tool,
