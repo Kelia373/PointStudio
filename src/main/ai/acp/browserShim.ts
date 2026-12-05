@@ -228,17 +228,6 @@ export function isLoopbackCallbackUrl(raw: string): boolean {
 // ---------------------------------------------------------------- stderr / inbox 兜底
 
 /**
- * 从运行时 stderr 里抠出授权链接。
- *
- * 为什么必需（不是「可选兜底」）：官方 `agy_acp_server` 1.5.2 实测**不通过
- * ACP 通知推 URL，也不 resolve `authenticate`**，它只往 stderr 打一行：
- *
- *   `Open the following link to authenticate the ACP server: https://accounts.google.com/...`
- *
- * 不读 stderr 就等于永远拿不到 URL——即使垫片完全正常，界面也会一直卡在
- * 「正在启动运行时」。白名单仍然由调用方用 `isAllowedAuthUrl` 复核。
- */
-/**
  * 从运行时 stderr 这一类「纯文本日志」里抠出授权链接。
  *
  * 为什么必需（不是「可选兜底」）：官方 `agy_acp_server` 1.5.2 实测**不通过

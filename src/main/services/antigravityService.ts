@@ -718,7 +718,7 @@ export class AntigravityService {
 
     const seq = this.flowSeq
     // stderr 里可能就带着授权链接（官方运行时只打这里），所以两条通路都要接。
-    const handleUrl = (raw: string): void => this.acceptAuthUrl(profile, raw, seq)
+    const handleUrl = (raw: string): void => this.acceptAuthUrl(profile, raw, seq, 'runtime')
     let client: AcpJsonRpcClient
     try {
       client = this.deps.spawn(
@@ -798,8 +798,20 @@ export class AntigravityService {
    *
    * 三个来源（回环 POST、垫片 inbox 文件、运行时 stderr）全部走这里，
    * 免得三处各写一遍、行为慢慢分叉。`seq` 挡住上一次流程的迟到事件。
+   *
+   * `origin` 决定「白名单没过时怎么办」，两个来源的可信度不一样：
+   * - `runtime`：URL 来自我们自己拉起的子进程的 stderr，它给了个非法地址
+   *   说明运行时行为异常，应当明确失败并说清原因。
+   * - `shim`：回环端点是 127.0.0.1 上的普通端口，**本机任何进程都能 POST**。
+   *   在这里让流程失败等于给本机进程一个「一条请求打死别人登录」的开关，
+   *   所以只静默丢弃，不改变状态。
    */
-  private acceptAuthUrl(profile: StoredProfile, raw: string, seq: number): void {
+  private acceptAuthUrl(
+    profile: StoredProfile,
+    raw: string,
+    seq: number,
+    origin: 'runtime' | 'shim'
+  ): void {
     if (this.flowSeq !== seq) {
       return
     }
@@ -808,7 +820,9 @@ export class AntigravityService {
     }
     const url = raw.trim()
     if (!isAllowedAuthUrl(url)) {
-      this.applyFailure(profile, '运行时返回的登录地址不在白名单内，已拒绝打开', true)
+      if (origin === 'runtime') {
+        this.applyFailure(profile, '运行时返回的登录地址不在白名单内，已拒绝打开', true)
+      }
       return
     }
     // 同一个 URL 重复到达（stderr + 垫片 + inbox 三路可能都命中）只处理一次：
@@ -863,7 +877,7 @@ export class AntigravityService {
 
       // 有些实现把 URL 放在 resolve 结果里（而不是通知）：补一次「打开浏览器」。
       if (authUrl && this.flow.authUrl === null) {
-        this.acceptAuthUrl(profile, authUrl, seq)
+        this.acceptAuthUrl(profile, authUrl, seq, 'runtime')
         // 只拿到 URL 说明握手还没完，等回调 / 通知，不在这里判成功。
         return
       }
@@ -951,7 +965,7 @@ export class AntigravityService {
     const authUrl = pickAuthUrl(params)
     if (authUrl && this.flow.authUrl === null) {
       // seq 用 0 会让 acceptAuthUrl 拒掉；这里直接用当前序号。
-      this.acceptAuthUrl(profile, authUrl, this.flowSeq)
+      this.acceptAuthUrl(profile, authUrl, this.flowSeq, 'runtime')
       return
     }
 
@@ -1187,14 +1201,14 @@ export class AntigravityService {
     if (!this.receiver) {
       const receiver = new BrowserUrlReceiver({
         onUrl: (url) => {
-          if (!isAllowedAuthUrl(url)) {
-            return
+          // 必须走和 stderr / inbox 同一个落点：白名单、seq 守门与「同一 URL 只开一次」
+          // 都在 acceptAuthUrl 里。这里自己再写一遍就会漏掉去重——
+          // 运行时先把链接打在 stderr、几十毫秒后垫片的 POST 才到时，
+          // 用户会看到两个一模一样的浏览器标签页。
+          const profile = this.activeProfile()
+          if (profile) {
+            this.acceptAuthUrl(profile, url, this.flowSeq, 'shim')
           }
-          if (this.flow.phase !== 'starting' && this.flow.phase !== 'waiting') {
-            return
-          }
-          this.setFlow(transitionAuthFlow(this.flow, { type: 'auth-url', url }, this.deps.now()))
-          void this.deps.openExternal(url).catch(() => undefined)
         },
         onError: () => undefined
       })
@@ -1245,7 +1259,7 @@ export class AntigravityService {
     }
     const seq = this.flowSeq
     for (const url of await drainBrowserInbox(inbox)) {
-      this.acceptAuthUrl(profile, url, seq)
+      this.acceptAuthUrl(profile, url, seq, 'shim')
     }
   }
 
